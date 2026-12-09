@@ -346,6 +346,12 @@ def _execute_and_save_scan(
 # Public Routes: Landing & Authentication
 # ---------------------------------------------------------------------------
 
+@app.route("/health", methods=["GET"])
+def health():
+    """Lightweight health-check endpoint for Render and keep-awake monitors."""
+    return jsonify({"status": "ok", "service": "ShieldAI"}), 200
+
+
 @app.route("/", methods=["GET"])
 def landing():
     """Render the public ShieldAI landing page."""
