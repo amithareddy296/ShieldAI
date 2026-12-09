@@ -1,0 +1,805 @@
+"""
+ShieldAI - Multimodal Spam Detection System
+Full-stack Flask application with authentication, SQLite persistence,
+CSRF protection, and multimodal spam detection.
+"""
+
+from __future__ import annotations
+
+import base64
+from datetime import timedelta
+from functools import wraps
+import hmac
+from io import BytesIO
+import os
+import re
+import secrets
+from typing import Any
+from urllib.parse import urlparse
+
+from flask import (
+    Flask,
+    abort,
+    flash,
+    g,
+    jsonify,
+    redirect,
+    render_template,
+    request,
+    session,
+    url_for,
+)
+from PIL import Image, ImageOps
+from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.security import check_password_hash, generate_password_hash
+from werkzeug.utils import secure_filename
+
+import database as db
+from model import (
+    analyze_image,
+    analyze_text,
+    get_image_model_info,
+    get_text_model_info,
+)
+
+ALLOWED_EXTENSIONS = {"png", "jpg", "jpeg", "webp", "gif", "bmp"}
+ALLOWED_MIME_PREFIXES = (
+    "image/png",
+    "image/jpeg",
+    "image/webp",
+    "image/gif",
+    "image/bmp",
+    "image/x-ms-bmp",
+)
+MAX_UPLOAD_MB = 5
+MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
+EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
+
+app = Flask(__name__)
+app.config.update(
+    SECRET_KEY=os.environ.get("SHIELDAI_SECRET_KEY") or secrets.token_hex(32),
+    DATABASE=os.environ.get("SHIELDAI_DB_PATH") or db.DEFAULT_DB_PATH,
+    MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
+    SESSION_COOKIE_HTTPONLY=True,
+    SESSION_COOKIE_SAMESITE="Lax",
+    SESSION_COOKIE_SECURE=os.environ.get("SHIELDAI_COOKIE_SECURE", "0") == "1",
+    PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+    CSRF_ENABLED=True,
+)
+
+
+def _db_path() -> str:
+    """Return the active SQLite database path from app config."""
+    return str(app.config["DATABASE"])
+
+
+# Initialize SQLite tables on module startup
+db.init_db(_db_path())
+
+
+# ---------------------------------------------------------------------------
+# Security: CSRF Protection & Auth Helpers
+# ---------------------------------------------------------------------------
+
+def generate_csrf_token() -> str:
+    """Return the session's CSRF token, creating one if absent."""
+    token = session.get("_csrf_token")
+    if not token:
+        token = secrets.token_urlsafe(32)
+        session["_csrf_token"] = token
+    return token
+
+
+@app.context_processor
+def inject_globals() -> dict[str, Any]:
+    """Expose CSRF token, current user, and upload limits to all templates."""
+    return {
+        "csrf_token": generate_csrf_token,
+        "current_user": getattr(g, "user", None),
+        "max_upload_mb": MAX_UPLOAD_MB,
+    }
+
+
+@app.before_request
+def load_user_and_verify_csrf():
+    """Load the logged-in user and verify CSRF tokens on state-changing requests."""
+    g.user = None
+    user_id = session.get("user_id")
+    if user_id is not None:
+        user = db.get_user_by_id(int(user_id), db_path=_db_path())
+        if user:
+            g.user = user
+        else:
+            session.pop("user_id", None)
+
+    if app.config.get("CSRF_ENABLED", True) and request.method in {"POST", "PUT", "PATCH", "DELETE"}:
+        expected_token = session.get("_csrf_token") or ""
+        submitted_token = (
+            request.form.get("csrf_token")
+            or request.headers.get("X-CSRFToken")
+            or ""
+        )
+        if not expected_token or not submitted_token or not hmac.compare_digest(expected_token, submitted_token):
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Invalid or missing CSRF token. Please refresh the page."}), 403
+            flash("Security check failed (invalid or expired CSRF token). Please try again.", "error")
+            return redirect(request.referrer or url_for("landing")), 403
+
+
+def login_required(view_func):
+    """Protect routes so only authenticated users can access them."""
+    @wraps(view_func)
+    def wrapped(*args, **kwargs):
+        if g.user is None:
+            if request.path.startswith("/api/"):
+                return jsonify({"error": "Authentication required. Please log in."}), 401
+            flash("Please log in to access this page.", "error")
+            return redirect(url_for("login", next=request.full_path.rstrip("?")))
+        return view_func(*args, **kwargs)
+    return wrapped
+
+
+def _is_safe_next_url(target: str | None) -> bool:
+    """Prevent open redirects by allowing only local relative paths."""
+    if not target or not target.startswith("/") or target.startswith("//") or "\\" in target:
+        return False
+    parsed = urlparse(target)
+    return not parsed.scheme and not parsed.netloc
+
+
+def _validate_email(email: str) -> bool:
+    """Check whether an email address matches a valid format."""
+    return bool(EMAIL_REGEX.match(email.strip())) and len(email.strip()) <= 254
+
+
+def _validate_username(username: str) -> str | None:
+    """Validate username length and allowed characters, returning error message or None."""
+    cleaned = username.strip()
+    if len(cleaned) < 3 or len(cleaned) > 40:
+        return "Username must be between 3 and 40 characters."
+    if not re.match(r"^[A-Za-z0-9_.\- ]+$", cleaned):
+        return "Username may contain only letters, numbers, spaces, '.', '-', and '_'."
+    return None
+
+
+# ---------------------------------------------------------------------------
+# Image & Scan Execution Helpers (Preserving Existing ML Logic)
+# ---------------------------------------------------------------------------
+
+def _is_allowed_filename(filename: str) -> bool:
+    """Check whether the uploaded filename has a supported image extension."""
+    return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
+
+
+def _validate_and_read_image(uploaded_file) -> tuple[str, bytes]:
+    """Validate uploaded image extension, MIME hint, and size before analysis."""
+    raw_name = (uploaded_file.filename or "").strip()
+    safe_name = secure_filename(raw_name)
+    if not safe_name or not _is_allowed_filename(safe_name):
+        raise ValueError(
+            "Unsupported file type. Please upload a PNG, JPG, JPEG, WEBP, GIF, or BMP image."
+        )
+
+    mimetype = (uploaded_file.mimetype or "").lower()
+    if mimetype and mimetype != "application/octet-stream" and not mimetype.startswith(ALLOWED_MIME_PREFIXES):
+        raise ValueError(
+            f"Invalid MIME type '{mimetype}'. Please upload a valid image file."
+        )
+
+    image_bytes = uploaded_file.read()
+    if not image_bytes:
+        raise ValueError("The uploaded image file is empty.")
+
+    if len(image_bytes) > MAX_UPLOAD_BYTES:
+        raise ValueError(f"Image exceeds the maximum allowed size of {MAX_UPLOAD_MB} MB.")
+
+    return safe_name, image_bytes
+
+
+def _build_image_preview(image_bytes: bytes) -> str | None:
+    """Create a lightweight base64 PNG preview data URI for the results view."""
+    try:
+        with Image.open(BytesIO(image_bytes)) as img:
+            preview = ImageOps.exif_transpose(img).convert("RGB")
+            preview.thumbnail((480, 320))
+            buffer = BytesIO()
+            preview.save(buffer, format="PNG")
+            encoded = base64.b64encode(buffer.getvalue()).decode("ascii")
+            return f"data:image/png;base64,{encoded}"
+    except Exception:
+        return None
+
+
+def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]:
+    """Summarize one or more modality results into a single overall ShieldAI verdict."""
+    any_spam = any(item["is_spam"] for item in results)
+    modalities = [item["modality"] for item in results]
+
+    if len(results) == 1:
+        single = results[0]
+        score_value = (
+            single["confidence"]
+            if single["confidence"] is not None
+            else single["heuristic_score"]
+        )
+        return {
+            "label": single["label"],
+            "is_spam": single["is_spam"],
+            "mode_label": f"{single['modality']} Only",
+            "primary_score": score_value,
+            "primary_score_label": single["confidence_label"],
+            "summary": (
+                "Flagged as potential spam based on the submitted content."
+                if single["is_spam"]
+                else "No strong spam indicators detected in the submitted content."
+            ),
+        }
+
+    flagged = [item["modality"] for item in results if item["is_spam"]]
+    scores = [
+        item["confidence"] if item["confidence"] is not None else item["heuristic_score"]
+        for item in results
+    ]
+    highest_score = max(scores) if scores else None
+    summary = (
+        f"Spam indicators detected in: {', '.join(flagged)}."
+        if any_spam
+        else "Neither the submitted text nor the uploaded image triggered spam flags."
+    )
+    return {
+        "label": "Spam" if any_spam else "Not Spam",
+        "is_spam": any_spam,
+        "mode_label": f"Multimodal ({' + '.join(modalities)})",
+        "primary_score": highest_score,
+        "primary_score_label": "Peak Modality Risk / Confidence",
+        "summary": summary,
+    }
+
+
+def _execute_and_save_scan(
+    user_id: int,
+    raw_text: str,
+    uploaded_file,
+    scan_mode: str = "auto",
+) -> tuple[dict[str, Any], list[dict[str, Any]], str | None, dict[str, Any]]:
+    """Run requested detection pipeline(s) and save result to SQLite for `user_id`."""
+    normalized_mode = (scan_mode or "auto").strip().lower()
+    has_image = bool(uploaded_file and uploaded_file.filename and uploaded_file.filename.strip())
+
+    if normalized_mode == "text":
+        has_image = False
+        if not raw_text:
+            raise ValueError("Please enter a text message for Text Only detection.")
+    elif normalized_mode == "image":
+        raw_text = ""
+        if not has_image:
+            raise ValueError("Please upload an image for Image Only detection.")
+    elif normalized_mode == "both":
+        if not raw_text or not has_image:
+            raise ValueError("Multimodal mode requires both a text message and an uploaded image.")
+    else:
+        if not raw_text and not has_image:
+            raise ValueError(
+                "Please enter a text message, upload an image, or provide both before scanning."
+            )
+
+    results: list[dict[str, Any]] = []
+    image_preview: str | None = None
+    safe_name: str | None = None
+    text_result: dict[str, Any] | None = None
+
+    if raw_text:
+        text_result = analyze_text(raw_text)
+        text_result["input_preview"] = raw_text
+        results.append(text_result)
+
+    if has_image and uploaded_file is not None:
+        safe_name, image_bytes = _validate_and_read_image(uploaded_file)
+        image_result = analyze_image(image_bytes, filename=safe_name)
+        image_preview = _build_image_preview(image_bytes)
+        results.append(image_result)
+
+    overall = _combine_multimodal_verdict(results)
+
+    if len(results) == 2:
+        modality_label = "Multimodal"
+    elif results[0]["modality"] == "Text":
+        modality_label = "Text Only"
+    else:
+        modality_label = "Image Only"
+
+    combined_signals: list[str] = []
+    for item in results:
+        for sig in item.get("signals", []):
+            combined_signals.append(f"[{item['modality']}] {sig}")
+
+    scan_record = db.insert_scan_history(
+        user_id=user_id,
+        modality=modality_label,
+        submitted_text=raw_text or None,
+        image_filename=safe_name,
+        prediction=overall["label"],
+        spam_probability=text_result["spam_probability"] if text_result else None,
+        ham_probability=text_result["ham_probability"] if text_result else None,
+        confidence_score=overall["primary_score"],
+        signals=combined_signals,
+        db_path=_db_path(),
+    )
+
+    return overall, results, image_preview, scan_record
+
+
+# ---------------------------------------------------------------------------
+# Public Routes: Landing & Authentication
+# ---------------------------------------------------------------------------
+
+@app.route("/", methods=["GET"])
+def landing():
+    """Render the public ShieldAI landing page."""
+    return render_template(
+        "landing.html",
+        text_model_info=get_text_model_info(),
+        image_model_info=get_image_model_info(),
+    )
+
+
+@app.route("/register", methods=["GET", "POST"])
+def register():
+    """Register a new user with validated email and hashed password."""
+    if g.user is not None:
+        return redirect(url_for("dashboard"))
+
+    form_data = {"username": "", "email": ""}
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
+        form_data = {"username": username, "email": email}
+
+        username_err = _validate_username(username)
+        if username_err:
+            return render_template("register.html", error=username_err, form_data=form_data), 400
+
+        if not _validate_email(email):
+            return render_template(
+                "register.html",
+                error="Please enter a valid email address.",
+                form_data=form_data,
+            ), 400
+
+        if len(password) < 8:
+            return render_template(
+                "register.html",
+                error="Password must be at least 8 characters long.",
+                form_data=form_data,
+            ), 400
+
+        if password != confirm_password:
+            return render_template(
+                "register.html",
+                error="Password and confirmation password do not match.",
+                form_data=form_data,
+            ), 400
+
+        if db.get_user_by_email(email, db_path=_db_path()) is not None:
+            return render_template(
+                "register.html",
+                error="An account with this email already exists. Please log in instead.",
+                form_data=form_data,
+            ), 409
+
+        password_hash = generate_password_hash(password)
+        user = db.create_user(username, email, password_hash, db_path=_db_path())
+
+        csrf_token = generate_csrf_token()
+        session.clear()
+        session["_csrf_token"] = csrf_token
+        session["user_id"] = user["id"]
+        session.permanent = True
+
+        flash(f"Welcome to ShieldAI, {user['username']}! Your account is ready.", "success")
+        return redirect(url_for("dashboard"))
+
+    return render_template("register.html", form_data=form_data)
+
+
+@app.route("/login", methods=["GET", "POST"])
+def login():
+    """Authenticate an existing user and create a secure session."""
+    if g.user is not None:
+        return redirect(url_for("dashboard"))
+
+    next_url = request.args.get("next") or request.form.get("next") or ""
+    email = ""
+
+    if request.method == "POST":
+        email = (request.form.get("email") or "").strip().lower()
+        password = request.form.get("password") or ""
+
+        if not _validate_email(email) or not password:
+            return render_template(
+                "login.html",
+                error="Please enter a valid email address and password.",
+                email=email,
+                next_url=next_url,
+            ), 400
+
+        user = db.get_user_by_email(email, db_path=_db_path())
+        if user is None or not check_password_hash(user["password_hash"], password):
+            return render_template(
+                "login.html",
+                error="Invalid email or password. Please try again.",
+                email=email,
+                next_url=next_url,
+            ), 401
+
+        csrf_token = generate_csrf_token()
+        session.clear()
+        session["_csrf_token"] = csrf_token
+        session["user_id"] = user["id"]
+        session.permanent = True
+
+        flash(f"Signed in as {user['username']}.", "success")
+        if _is_safe_next_url(next_url):
+            return redirect(next_url)
+        return redirect(url_for("dashboard"))
+
+    return render_template("login.html", email=email, next_url=next_url)
+
+
+@app.route("/logout", methods=["POST"])
+def logout():
+    """End the current user session securely."""
+    session.clear()
+    generate_csrf_token()
+    flash("You have been logged out securely.", "success")
+    return redirect(url_for("login"))
+
+
+# ---------------------------------------------------------------------------
+# Protected Routes: Dashboard, Scanner, Results, History, Profile, Settings
+# ---------------------------------------------------------------------------
+
+@app.route("/dashboard", methods=["GET"])
+@login_required
+def dashboard():
+    """Render the logged-in user's analytics dashboard from SQLite data."""
+    stats = db.get_user_dashboard_stats(g.user["id"], db_path=_db_path())
+    return render_template(
+        "dashboard.html",
+        stats=stats,
+        text_model_info=get_text_model_info(),
+        image_model_info=get_image_model_info(),
+    )
+
+
+@app.route("/scanner", methods=["GET"])
+@login_required
+def scanner():
+    """Render the multimodal spam scanner page."""
+    return render_template(
+        "scanner.html",
+        text_model_info=get_text_model_info(),
+        image_model_info=get_image_model_info(),
+    )
+
+
+@app.route("/analyze", methods=["POST"])
+@login_required
+def analyze():
+    """Handle HTML form scan submissions, persist to SQLite, and show result.html."""
+    raw_text = (request.form.get("text_message") or "").strip()
+    scan_mode = (request.form.get("scan_mode") or "auto").strip().lower()
+    uploaded_file = request.files.get("image_file")
+
+    try:
+        overall, results, image_preview, scan_record = _execute_and_save_scan(
+            user_id=g.user["id"],
+            raw_text=raw_text,
+            uploaded_file=uploaded_file,
+            scan_mode=scan_mode,
+        )
+    except ValueError as exc:
+        return (
+            render_template(
+                "scanner.html",
+                error=str(exc),
+                previous_text=raw_text,
+                text_model_info=get_text_model_info(),
+                image_model_info=get_image_model_info(),
+            ),
+            400,
+        )
+    except Exception:
+        return (
+            render_template(
+                "scanner.html",
+                error="An unexpected error occurred while analyzing your submission. Please try again.",
+                previous_text=raw_text,
+                text_model_info=get_text_model_info(),
+                image_model_info=get_image_model_info(),
+            ),
+            500,
+        )
+
+    return render_template(
+        "result.html",
+        overall=overall,
+        results=results,
+        image_preview=image_preview,
+        scan_record=scan_record,
+    )
+
+
+@app.route("/api/analyze", methods=["POST"])
+@login_required
+def api_analyze():
+    """JSON API endpoint for AJAX and programmatic text/image/multimodal checks."""
+    if request.is_json:
+        payload = request.get_json(silent=True) or {}
+        raw_text = str(payload.get("text_message") or "").strip()
+        scan_mode = str(payload.get("scan_mode") or "auto").strip().lower()
+    else:
+        raw_text = (request.form.get("text_message") or "").strip()
+        scan_mode = (request.form.get("scan_mode") or "auto").strip().lower()
+
+    uploaded_file = request.files.get("image_file")
+
+    try:
+        overall, results, image_preview, scan_record = _execute_and_save_scan(
+            user_id=g.user["id"],
+            raw_text=raw_text,
+            uploaded_file=uploaded_file,
+            scan_mode=scan_mode,
+        )
+    except ValueError as exc:
+        return jsonify({"error": str(exc)}), 400
+    except Exception:
+        return jsonify({"error": "Unexpected internal analysis error."}), 500
+
+    stats = db.get_user_dashboard_stats(g.user["id"], db_path=_db_path())
+    return jsonify({
+        "overall": overall,
+        "results": results,
+        "image_preview": image_preview,
+        "scan_record": scan_record,
+        "analytics": stats,
+    })
+
+
+@app.route("/history", methods=["GET"])
+@login_required
+def history():
+    """Display the logged-in user's personal scan history with filters."""
+    verdict_filter = (request.args.get("verdict") or "all").strip().lower()
+    modality_filter = (request.args.get("modality") or "all").strip()
+    search_query = (request.args.get("q") or "").strip()
+
+    records = db.get_user_scan_history(
+        user_id=g.user["id"],
+        verdict_filter=verdict_filter,
+        modality_filter=modality_filter,
+        search_query=search_query,
+        db_path=_db_path(),
+    )
+    return render_template(
+        "history.html",
+        records=records,
+        verdict_filter=verdict_filter,
+        modality_filter=modality_filter,
+        search_query=search_query,
+    )
+
+
+@app.route("/history/<int:scan_id>", methods=["GET"])
+@login_required
+def history_detail(scan_id: int):
+    """Display a single saved scan record belonging strictly to the logged-in user."""
+    record = db.get_scan_by_id_for_user(scan_id, g.user["id"], db_path=_db_path())
+    if record is None:
+        abort(404)
+
+    is_spam = record["prediction"] == "Spam"
+    overall = {
+        "label": record["prediction"],
+        "is_spam": is_spam,
+        "mode_label": record["modality"],
+        "primary_score": record["confidence_score"],
+        "primary_score_label": (
+            "Heuristic Risk Score" if record["modality"] == "Image Only" else "ML Confidence / Risk"
+        ),
+        "summary": (
+            "Stored scan result flagged as Spam."
+            if is_spam
+            else "Stored scan result classified as Not Spam."
+        ),
+    }
+
+    synthetic_results: list[dict[str, Any]] = []
+    if record["submitted_text"]:
+        synthetic_results.append({
+            "modality": "Text",
+            "method": "Trained Starter ML Model (TF-IDF + Multinomial Naive Bayes)",
+            "label": "Spam" if (record["spam_probability"] or 0) >= 50 else "Not Spam",
+            "is_spam": (record["spam_probability"] or 0) >= 50,
+            "confidence": record["confidence_score"],
+            "confidence_label": "ML Model Confidence",
+            "spam_probability": record["spam_probability"] or 0.0,
+            "ham_probability": record["ham_probability"] or 0.0,
+            "input_preview": record["submitted_text"],
+            "signals": [s for s in record["signals"] if s.startswith("[Text]")] or record["signals"],
+            "model_note": get_text_model_info()["note"],
+        })
+    if record["image_filename"]:
+        synthetic_results.append({
+            "modality": "Image",
+            "method": "Visual Heuristic Analysis (Pillow + NumPy — Not a Trained AI Vision Model)",
+            "label": record["prediction"],
+            "is_spam": is_spam,
+            "confidence": None,
+            "heuristic_score": record["confidence_score"] or 0.0,
+            "confidence_label": "Visual Heuristic Risk Score",
+            "filename": record["image_filename"],
+            "dimensions": "Saved in history",
+            "format": record["image_filename"].rsplit(".", 1)[-1].upper() if "." in record["image_filename"] else "IMG",
+            "signals": [s for s in record["signals"] if s.startswith("[Image]")] or record["signals"],
+            "model_note": get_image_model_info()["note"],
+        })
+
+    return render_template(
+        "result.html",
+        overall=overall,
+        results=synthetic_results,
+        image_preview=None,
+        scan_record=record,
+        from_history=True,
+    )
+
+
+@app.route("/history/<int:scan_id>/delete", methods=["POST"])
+@login_required
+def delete_history_item(scan_id: int):
+    """Delete a single scan record belonging to the logged-in user."""
+    deleted = db.delete_scan_for_user(scan_id, g.user["id"], db_path=_db_path())
+    if not deleted:
+        abort(404)
+    flash("Scan record deleted from your history.", "success")
+    return redirect(url_for("history"))
+
+
+@app.route("/api/history", methods=["GET"])
+@login_required
+def api_history():
+    """Return the logged-in user's scan history and dashboard analytics as JSON."""
+    records = db.get_user_scan_history(g.user["id"], db_path=_db_path())
+    stats = db.get_user_dashboard_stats(g.user["id"], db_path=_db_path())
+    return jsonify({"history": records, "analytics": stats})
+
+
+@app.route("/api/history/clear", methods=["POST"])
+@login_required
+def api_clear_history():
+    """Clear only the logged-in user's scan history."""
+    deleted_count = db.clear_user_scan_history(g.user["id"], db_path=_db_path())
+    redirect_to = request.form.get("redirect_to")
+    if redirect_to in {"history", "settings", "dashboard"}:
+        flash(f"Cleared {deleted_count} scan record(s) from your history.", "success")
+        return redirect(url_for(redirect_to))
+
+    stats = db.get_user_dashboard_stats(g.user["id"], db_path=_db_path())
+    return jsonify({
+        "message": f"Cleared {deleted_count} scan record(s).",
+        "history": [],
+        "analytics": stats,
+    })
+
+
+@app.route("/profile", methods=["GET", "POST"])
+@login_required
+def profile():
+    """View and update the logged-in user's profile information."""
+    stats = db.get_user_dashboard_stats(g.user["id"], db_path=_db_path())
+
+    if request.method == "POST":
+        username = (request.form.get("username") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+
+        username_err = _validate_username(username)
+        if username_err:
+            return render_template("profile.html", error=username_err, stats=stats), 400
+
+        if not _validate_email(email):
+            return render_template(
+                "profile.html",
+                error="Please enter a valid email address.",
+                stats=stats,
+            ), 400
+
+        existing = db.get_user_by_email(email, db_path=_db_path())
+        if existing is not None and existing["id"] != g.user["id"]:
+            return render_template(
+                "profile.html",
+                error="Another account is already using that email address.",
+                stats=stats,
+            ), 409
+
+        updated_user = db.update_user_profile(g.user["id"], username, email, db_path=_db_path())
+        g.user = updated_user
+        flash("Your profile has been updated.", "success")
+        return redirect(url_for("profile"))
+
+    return render_template("profile.html", stats=stats)
+
+
+@app.route("/settings", methods=["GET", "POST"])
+@login_required
+def settings():
+    """Allow the logged-in user to change their password and manage account data."""
+    if request.method == "POST":
+        current_password = request.form.get("current_password") or ""
+        new_password = request.form.get("new_password") or ""
+        confirm_password = request.form.get("confirm_password") or ""
+
+        user_with_hash = db.get_user_with_hash_by_id(g.user["id"], db_path=_db_path())
+        if not user_with_hash or not check_password_hash(user_with_hash["password_hash"], current_password):
+            return render_template(
+                "settings.html",
+                error="Current password is incorrect.",
+            ), 400
+
+        if len(new_password) < 8:
+            return render_template(
+                "settings.html",
+                error="New password must be at least 8 characters long.",
+            ), 400
+
+        if new_password != confirm_password:
+            return render_template(
+                "settings.html",
+                error="New password and confirmation do not match.",
+            ), 400
+
+        db.update_user_password(
+            g.user["id"],
+            generate_password_hash(new_password),
+            db_path=_db_path(),
+        )
+        flash("Your password has been updated securely.", "success")
+        return redirect(url_for("settings"))
+
+    return render_template("settings.html")
+
+
+# ---------------------------------------------------------------------------
+# Error Handlers
+# ---------------------------------------------------------------------------
+
+@app.errorhandler(RequestEntityTooLarge)
+def handle_file_too_large(_error):
+    """Return a friendly error when an uploaded image exceeds MAX_UPLOAD_MB."""
+    message = f"Uploaded file is too large. Maximum allowed size is {MAX_UPLOAD_MB} MB."
+    if request.path.startswith("/api/"):
+        return jsonify({"error": message}), 413
+    flash(message, "error")
+    return redirect(url_for("scanner") if g.user else url_for("landing")), 413
+
+
+@app.errorhandler(404)
+def handle_not_found(_error):
+    """Return clean 404 JSON or HTML responses."""
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Resource not found."}), 404
+    return render_template("error.html", code=404, message="The requested page or scan record was not found."), 404
+
+
+@app.errorhandler(403)
+def handle_forbidden(_error):
+    """Return clean 403 JSON or HTML responses."""
+    if request.path.startswith("/api/"):
+        return jsonify({"error": "Access forbidden or invalid CSRF token."}), 403
+    return render_template("error.html", code=403, message="Access denied or security verification failed."), 403
+
+
+if __name__ == "__main__":
+    app.run(host="127.0.0.1", port=5000, debug=True)

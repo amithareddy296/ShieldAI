@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}Settings — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Security &amp; Preferences</span>
+        <h1>Account Settings</h1>
+        <p class="hero-subtitle">Update your password and manage your stored SQLite scan data.</p>
+    </div>
+    <a href="{{ url_for('profile') }}" class="btn-secondary">Back to Profile</a>
+</section>
+
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="analytics-panels">
+    <article class="glass-card">
+        <h3>Change Password</h3>
+        <form action="{{ url_for('settings') }}" method="POST" class="auth-form" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="current_password">Current Password</label>
+                <div class="password-wrap">
+                    <input type="password" id="current_password" name="current_password" required>
+                    <button type="button" class="toggle-password" data-target="current_password">Show</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="new_password">New Password (minimum 8 characters)</label>
+                <div class="password-wrap">
+                    <input type="password" id="new_password" name="new_password" minlength="8" required>
+                    <button type="button" class="toggle-password" data-target="new_password">Show</button>
+                </div>
+            </div>
+
+            <div class="form-group">
+                <label for="confirm_password">Confirm New Password</label>
+                <div class="password-wrap">
+                    <input type="password" id="confirm_password" name="confirm_password" minlength="8" required>
+                    <button type="button" class="toggle-password" data-target="confirm_password">Show</button>
+                </div>
+            </div>
+
+            <button type="submit" class="btn-primary">Update Password</button>
+        </form>
+    </article>
+
+    <div class="settings-stack">
+        <article class="glass-card">
+            <h3>Active Security Controls</h3>
+            <ul class="security-list">
+                <li><strong>Password Storage:</strong> Hashed with Werkzeug (salted PBKDF2/scrypt)</li>
+                <li><strong>CSRF Protection:</strong> Active on all forms &amp; API POST endpoints</li>
+                <li><strong>Session Cookies:</strong> HttpOnly &amp; SameSite=Lax enabled</li>
+                <li><strong>Data Isolation:</strong> Queries filtered strictly by authenticated user ID</li>
+            </ul>
+        </article>
+
+        <article class="glass-card danger-card">
+            <h3>Data Management</h3>
+            <p class="hero-subtitle">Permanently delete all saved scan records for your account.</p>
+            <form action="{{ url_for('api_clear_history') }}" method="POST" onsubmit="return confirm('Permanently delete all of your scan history?');">
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                <input type="hidden" name="redirect_to" value="settings">
+                <button type="submit" class="btn-danger">Clear My Scan History</button>
+            </form>
+        </article>
+    </div>
+</section>
+{% endblock %}

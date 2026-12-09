@@ -1,0 +1,163 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <meta name="csrf-token" content="{{ csrf_token() }}">
+    <title>{% block title %}ShieldAI — Multimodal Spam Detection{% endblock %}</title>
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="{{ 'has-sidebar' if current_user else 'public-layout' }}">
+    <a href="#main-content" class="skip-link">Skip to main content</a>
+
+    <div id="toast-container" class="toast-container" aria-live="polite" aria-atomic="true"></div>
+
+    <!-- Top Navigation Bar -->
+    <header class="navbar">
+        <div class="nav-shell">
+            <div class="nav-left">
+                {% if current_user %}
+                <button
+                    type="button"
+                    id="sidebar-toggle"
+                    class="icon-btn sidebar-toggle"
+                    aria-label="Toggle navigation sidebar"
+                    aria-expanded="false"
+                    aria-controls="app-sidebar"
+                >
+                    <span></span>
+                    <span></span>
+                    <span></span>
+                </button>
+                {% endif %}
+
+                <a href="{{ url_for('dashboard') if current_user else url_for('landing') }}" class="brand" aria-label="ShieldAI Home">
+                    <svg class="brand-logo" viewBox="0 0 44 44" width="38" height="38" fill="none" xmlns="http://www.w3.org/2000/svg" aria-hidden="true">
+                        <defs>
+                            <linearGradient id="shieldNavGrad" x1="6" y1="4" x2="38" y2="40" gradientUnits="userSpaceOnUse">
+                                <stop offset="0%" stop-color="#22d3ee" />
+                                <stop offset="55%" stop-color="#3b82f6" />
+                                <stop offset="100%" stop-color="#1d4ed8" />
+                            </linearGradient>
+                        </defs>
+                        <path d="M22 3L7 9.5V20.5C7 30.2 13.4 38.7 22 41.5C30.6 38.7 37 30.2 37 20.5V9.5L22 3Z" fill="#0b1736" stroke="url(#shieldNavGrad)" stroke-width="2.4" stroke-linejoin="round"/>
+                        <path d="M15 22L19.5 26.5L29.5 16.5" stroke="#22d3ee" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/>
+                        <circle cx="22" cy="10.5" r="1.7" fill="#38bdf8"/>
+                    </svg>
+                    <span class="brand-text">
+                        <strong>Shield<span class="brand-accent">AI</span></strong>
+                        <small>Multimodal Defense</small>
+                    </span>
+                </a>
+            </div>
+
+            {% if current_user %}
+            <div class="nav-right">
+                <a href="{{ url_for('scanner') }}" class="btn-primary btn-sm nav-scan-cta">+ New Scan</a>
+                <a href="{{ url_for('profile') }}" class="user-pill" title="View profile">
+                    <span class="user-avatar" aria-hidden="true">{{ current_user.username[0] | upper }}</span>
+                    <span class="user-pill-name">{{ current_user.username }}</span>
+                </a>
+            </div>
+            {% else %}
+            <button
+                type="button"
+                id="public-nav-toggle"
+                class="icon-btn public-nav-toggle"
+                aria-label="Toggle public navigation"
+                aria-expanded="false"
+                aria-controls="public-nav"
+            >
+                <span></span>
+                <span></span>
+                <span></span>
+            </button>
+            <nav id="public-nav" class="public-nav" aria-label="Public navigation">
+                <a href="{{ url_for('landing') }}#features" class="nav-link">Features</a>
+                <a href="{{ url_for('landing') }}#models" class="nav-link">Models</a>
+                <a href="{{ url_for('login') }}" class="nav-link">Login</a>
+                <a href="{{ url_for('register') }}" class="btn-primary btn-sm">Get Started</a>
+            </nav>
+            {% endif %}
+        </div>
+    </header>
+
+    <div class="app-body">
+        {% if current_user %}
+        <div id="sidebar-backdrop" class="sidebar-backdrop hidden" aria-hidden="true"></div>
+        <aside id="app-sidebar" class="sidebar" aria-label="Workspace navigation">
+            <div class="sidebar-group">
+                <span class="sidebar-label">Command Center</span>
+                <nav class="sidebar-nav">
+                    <a href="{{ url_for('dashboard') }}" class="sidebar-link {{ 'active' if request.endpoint == 'dashboard' else '' }}">
+                        <span aria-hidden="true">📊</span>
+                        <span>Dashboard</span>
+                    </a>
+                    <a href="{{ url_for('scanner') }}" class="sidebar-link {{ 'active' if request.endpoint in ['scanner', 'analyze'] else '' }}">
+                        <span aria-hidden="true">🛡️</span>
+                        <span>Spam Scanner</span>
+                    </a>
+                    <a href="{{ url_for('history') }}" class="sidebar-link {{ 'active' if request.endpoint in ['history', 'history_detail'] else '' }}">
+                        <span aria-hidden="true">🗂️</span>
+                        <span>Scan History</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="sidebar-group">
+                <span class="sidebar-label">Account</span>
+                <nav class="sidebar-nav">
+                    <a href="{{ url_for('profile') }}" class="sidebar-link {{ 'active' if request.endpoint == 'profile' else '' }}">
+                        <span aria-hidden="true">👤</span>
+                        <span>Profile</span>
+                    </a>
+                    <a href="{{ url_for('settings') }}" class="sidebar-link {{ 'active' if request.endpoint == 'settings' else '' }}">
+                        <span aria-hidden="true">⚙️</span>
+                        <span>Settings</span>
+                    </a>
+                </nav>
+            </div>
+
+            <div class="sidebar-footer">
+                <div class="sidebar-user-card">
+                    <strong>{{ current_user.username }}</strong>
+                    <small>{{ current_user.email }}</small>
+                </div>
+                <form action="{{ url_for('logout') }}" method="POST">
+                    <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                    <button type="submit" class="btn-logout">Sign Out</button>
+                </form>
+            </div>
+        </aside>
+        {% endif %}
+
+        <main id="main-content" class="main-shell">
+            <div class="content-wrap">
+                {% with messages = get_flashed_messages(with_categories=true) %}
+                    {% if messages %}
+                        <div class="flash-stack" aria-live="polite">
+                            {% for category, message in messages %}
+                                <div class="alert {{ 'alert-success' if category == 'success' else 'alert-error' }}" role="alert">
+                                    {{ message }}
+                                </div>
+                            {% endfor %}
+                        </div>
+                    {% endif %}
+                {% endwith %}
+
+                {% block content %}{% endblock %}
+            </div>
+
+            <footer class="footer">
+                <div class="footer-inner">
+                    <p><strong>ShieldAI</strong> &mdash; Multimodal Spam Detection Platform</p>
+                    <p class="footer-sub">Python &middot; Flask &middot; SQLite &middot; Scikit-Learn &middot; Pillow</p>
+                </div>
+            </footer>
+        </main>
+    </div>
+
+    <script src="{{ url_for('static', filename='js/script.js') }}"></script>
+    {% block scripts %}{% endblock %}
+</body>
+</html>

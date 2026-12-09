@@ -1,0 +1,111 @@
+{% extends "base.html" %}
+
+{% block title %}Scan History — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Private Audit Log</span>
+        <h1>Your Scan History</h1>
+        <p class="hero-subtitle">Showing only scans created under your account ({{ current_user.username }}).</p>
+    </div>
+    <div class="nav-actions">
+        <a href="{{ url_for('scanner') }}" class="btn-primary">+ New Scan</a>
+        {% if records %}
+        <form action="{{ url_for('api_clear_history') }}" method="POST" onsubmit="return confirm('Clear all of your saved scan history?');">
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+            <input type="hidden" name="redirect_to" value="history">
+            <button type="submit" class="btn-danger">Clear All</button>
+        </form>
+        {% endif %}
+    </div>
+</section>
+
+<section class="glass-card filter-card" aria-label="Filter scan history">
+    <form action="{{ url_for('history') }}" method="GET" class="history-filter-form">
+        <div class="form-group">
+            <label for="q">Search text or filename</label>
+            <input type="text" id="q" name="q" value="{{ search_query }}" placeholder="Search message or image name...">
+        </div>
+
+        <div class="form-group">
+            <label for="verdict">Verdict</label>
+            <select id="verdict" name="verdict">
+                <option value="all" {{ 'selected' if verdict_filter == 'all' else '' }}>All Verdicts</option>
+                <option value="spam" {{ 'selected' if verdict_filter == 'spam' else '' }}>Spam</option>
+                <option value="safe" {{ 'selected' if verdict_filter == 'safe' else '' }}>Not Spam</option>
+            </select>
+        </div>
+
+        <div class="form-group">
+            <label for="modality">Modality</label>
+            <select id="modality" name="modality">
+                <option value="all" {{ 'selected' if modality_filter == 'all' else '' }}>All Modes</option>
+                <option value="Text Only" {{ 'selected' if modality_filter == 'Text Only' else '' }}>Text Only</option>
+                <option value="Image Only" {{ 'selected' if modality_filter == 'Image Only' else '' }}>Image Only</option>
+                <option value="Multimodal" {{ 'selected' if modality_filter == 'Multimodal' else '' }}>Multimodal</option>
+            </select>
+        </div>
+
+        <div class="filter-actions">
+            <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+            <a href="{{ url_for('history') }}" class="btn-secondary btn-sm">Reset</a>
+        </div>
+    </form>
+</section>
+
+<section class="history-card" aria-label="Scan history table">
+    <div class="table-wrap">
+        <table class="history-table">
+            <thead>
+                <tr>
+                    <th scope="col">Date &amp; Time</th>
+                    <th scope="col">Mode</th>
+                    <th scope="col">Submitted Content</th>
+                    <th scope="col">Verdict</th>
+                    <th scope="col">Spam / Safe Prob.</th>
+                    <th scope="col">Score</th>
+                    <th scope="col">Actions</th>
+                </tr>
+            </thead>
+            <tbody>
+                {% if records %}
+                    {% for row in records %}
+                    <tr>
+                        <td data-label="Time">{{ row.created_at }}</td>
+                        <td data-label="Mode"><span class="mode-tag">{{ row.modality }}</span></td>
+                        <td data-label="Content" class="history-input">{{ row.input_summary }}</td>
+                        <td data-label="Verdict">
+                            <span class="status-pill {{ 'status-spam' if row.is_spam else 'status-safe' }}">{{ row.prediction }}</span>
+                        </td>
+                        <td data-label="Probabilities">
+                            {% if row.spam_probability is not none %}
+                                {{ row.spam_probability }}% / {{ row.ham_probability }}%
+                            {% else %}
+                                Heuristic only
+                            {% endif %}
+                        </td>
+                        <td data-label="Score">
+                            <strong>{{ row.confidence_score if row.confidence_score is not none else '—' }}{% if row.confidence_score is not none %}%{% endif %}</strong>
+                        </td>
+                        <td data-label="Actions" class="table-actions">
+                            <a href="{{ url_for('history_detail', scan_id=row.id) }}" class="link-action">View</a>
+                            <form action="{{ url_for('delete_history_item', scan_id=row.id) }}" method="POST" class="inline-form">
+                                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                                <button type="submit" class="link-danger">Delete</button>
+                            </form>
+                        </td>
+                    </tr>
+                    {% endfor %}
+                {% else %}
+                    <tr>
+                        <td colspan="7" class="history-empty">
+                            No scan records match your criteria. <a href="{{ url_for('scanner') }}">Run a new scan</a> to record results.
+                        </td>
+                    </tr>
+                {% endif %}
+            </tbody>
+        </table>
+    </div>
+</section>
+{% endblock %}

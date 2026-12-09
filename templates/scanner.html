@@ -1,0 +1,185 @@
+{% extends "base.html" %}
+
+{% block title %}Spam Scanner — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Multimodal Threat Engine</span>
+        <h1>Spam &amp; Phishing Scanner</h1>
+        <p class="hero-subtitle">Choose a detection mode below. Every completed scan is saved to your private history.</p>
+    </div>
+    <a href="{{ url_for('history') }}" class="btn-secondary">View Scan History</a>
+</section>
+
+{% if error %}
+<div class="alert alert-error" role="alert">
+    <strong>Validation Error:</strong> {{ error }}
+</div>
+{% endif %}
+
+<section class="scanner-card" aria-label="Spam detection workspace">
+    <div class="scanner-topbar">
+        <div class="mode-tabs" role="tablist" aria-label="Select detection mode">
+            <button
+                type="button"
+                class="tab-btn"
+                id="tab-text"
+                data-mode="text"
+                role="tab"
+                aria-selected="false"
+                aria-controls="text-panel"
+            >
+                <span aria-hidden="true">💬</span>
+                Text Only
+            </button>
+            <button
+                type="button"
+                class="tab-btn"
+                id="tab-image"
+                data-mode="image"
+                role="tab"
+                aria-selected="false"
+                aria-controls="image-panel"
+            >
+                <span aria-hidden="true">🖼️</span>
+                Image Only
+            </button>
+            <button
+                type="button"
+                class="tab-btn active"
+                id="tab-both"
+                data-mode="both"
+                role="tab"
+                aria-selected="true"
+                aria-controls="text-panel image-panel"
+            >
+                <span aria-hidden="true">⚡</span>
+                Multimodal (Text + Image)
+            </button>
+        </div>
+        <span class="mode-hint" id="mode-hint">Multimodal mode: requires both text and an image</span>
+    </div>
+
+    <form id="scan-form" action="{{ url_for('analyze') }}" method="POST" enctype="multipart/form-data" novalidate>
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="scan_mode" id="scan_mode" value="both">
+
+        <div class="input-grid" id="input-grid">
+            <!-- Text Input Panel -->
+            <div class="panel" id="text-panel" role="region" aria-labelledby="text-panel-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="text-panel-title">Text Payload Analysis</h2>
+                        <p>Paste SMS, email text, or chat messages to evaluate spam probability.</p>
+                    </div>
+                    <span id="char-count" class="meta-pill" aria-live="polite">0 / 10000</span>
+                </div>
+
+                <label for="text_message" class="sr-only">Text message to scan</label>
+                <textarea
+                    id="text_message"
+                    name="text_message"
+                    rows="7"
+                    maxlength="10000"
+                    placeholder="Example: URGENT! Your account has been suspended. Verify your password immediately at http://secure-login-check.com..."
+                >{{ previous_text or '' }}</textarea>
+
+                <div class="sample-actions">
+                    <span class="sample-label">Quick test:</span>
+                    <button type="button" class="chip-btn" id="sample-spam-btn">Load Spam Sample</button>
+                    <button type="button" class="chip-btn" id="sample-safe-btn">Load Safe Sample</button>
+                    <button type="button" class="chip-btn chip-clear" id="clear-text-btn">Clear Text</button>
+                </div>
+            </div>
+
+            <!-- Image Upload Panel -->
+            <div class="panel" id="image-panel" role="region" aria-labelledby="image-panel-title">
+                <div class="panel-header">
+                    <div>
+                        <h2 id="image-panel-title">Visual Image Inspection</h2>
+                        <p>Drag &amp; drop a screenshot, banner, or QR flyer (max {{ max_upload_mb }} MB).</p>
+                    </div>
+                    <span class="meta-pill">PNG · JPG · WEBP · GIF</span>
+                </div>
+
+                <div
+                    class="dropzone"
+                    id="dropzone"
+                    tabindex="0"
+                    role="button"
+                    aria-label="Upload an image file by clicking or dragging and dropping"
+                >
+                    <input
+                        type="file"
+                        id="image_file"
+                        name="image_file"
+                        accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                        hidden
+                    >
+                    <div id="dropzone-placeholder" class="dropzone-placeholder">
+                        <div class="upload-ring" aria-hidden="true">
+                            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
+                                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke-linecap="round" stroke-linejoin="round"/>
+                                <polyline points="17 8 12 3 7 8" stroke-linecap="round" stroke-linejoin="round"/>
+                                <line x1="12" y1="3" x2="12" y2="15" stroke-linecap="round" stroke-linejoin="round"/>
+                            </svg>
+                        </div>
+                        <p><strong>Click to browse</strong> or drag &amp; drop image here</p>
+                        <small>Validated locally · Max {{ max_upload_mb }} MB · PNG, JPG, JPEG, WEBP, GIF, BMP</small>
+                    </div>
+
+                    <div id="image-preview-box" class="image-preview-box hidden">
+                        <img id="image-preview" src="" alt="Selected upload preview">
+                        <div class="file-meta">
+                            <span id="file-name" class="file-name"></span>
+                            <button type="button" class="chip-btn chip-clear" id="clear-image-btn">Remove Image</button>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div id="client-error" class="alert alert-error hidden" role="alert"></div>
+
+        <div class="form-footer">
+            <button type="submit" id="submit-btn" class="btn-primary">
+                <span class="btn-spinner hidden" id="btn-spinner" aria-hidden="true"></span>
+                <span class="btn-label">Run Threat Scan</span>
+            </button>
+        </div>
+    </form>
+
+    <div id="scan-loader" class="scan-loader hidden" role="status" aria-live="polite">
+        <div class="cyber-spinner" aria-hidden="true"></div>
+        <p><strong>Analyzing Submission...</strong></p>
+        <small>Running ShieldAI classifiers and saving result to your history</small>
+    </div>
+</section>
+
+<!-- Live AJAX Result Display -->
+<section id="live-result-section" class="live-result-section hidden" aria-live="polite" aria-label="Latest scan result"></section>
+
+<section class="models-section" aria-labelledby="scanner-models-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Model Transparency</span>
+            <h2 id="scanner-models-heading">Active Detection Engines</h2>
+        </div>
+    </div>
+
+    <div class="info-grid">
+        <article class="info-card">
+            <div class="info-tag tag-ml">Trained Starter ML</div>
+            <h3>{{ text_model_info.name }}</h3>
+            <p>{{ text_model_info.note }}</p>
+        </article>
+
+        <article class="info-card">
+            <div class="info-tag tag-heuristic">Visual Heuristics</div>
+            <h3>{{ image_model_info.name }}</h3>
+            <p>{{ image_model_info.note }}</p>
+        </article>
+    </div>
+</section>
+{% endblock %}

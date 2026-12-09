@@ -1,0 +1,18 @@
+{% extends "base.html" %}
+
+{% block title %}Error {{ code }} — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="auth-wrap">
+    <div class="auth-card glass-card error-card">
+        <span class="section-eyebrow">Status {{ code }}</span>
+        <h1>Something Went Wrong</h1>
+        <p class="hero-subtitle">{{ message }}</p>
+        <div class="result-actions">
+            <a href="{{ url_for('dashboard') if current_user else url_for('landing') }}" class="btn-primary">
+                Return Home
+            </a>
+        </div>
+    </div>
+</section>
+{% endblock %}

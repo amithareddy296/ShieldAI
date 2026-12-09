@@ -1,0 +1,130 @@
+{% extends "base.html" %}
+
+{% block title %}Scan Result — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">{{ 'Saved History Record' if from_history else 'Detection Report' }}</span>
+        <h1>Scan Analysis Result</h1>
+        {% if scan_record %}
+        <p class="hero-subtitle">Saved on {{ scan_record.created_at }} &middot; Mode: {{ scan_record.modality }}</p>
+        {% endif %}
+    </div>
+    <div class="nav-actions">
+        <a href="{{ url_for('scanner') }}" class="btn-primary">+ New Scan</a>
+        <a href="{{ url_for('history') }}" class="btn-secondary">Scan History</a>
+    </div>
+</section>
+
+<!-- Overall Result Banner -->
+<section class="verdict-banner {{ 'verdict-spam' if overall.is_spam else 'verdict-safe' }}" aria-label="Overall detection verdict">
+    <div class="verdict-top">
+        <div>
+            <span class="mode-badge">{{ overall.mode_label }}</span>
+            <h2>{{ overall.label }}</h2>
+            <p class="verdict-summary">{{ overall.summary }}</p>
+        </div>
+
+        {% if overall.primary_score is not none %}
+        <div class="verdict-score-box">
+            <span class="score-label">{{ overall.primary_score_label }}</span>
+            <strong class="score-value">{{ overall.primary_score }}%</strong>
+        </div>
+        {% endif %}
+    </div>
+</section>
+
+<!-- Per-Modality Breakdown -->
+<section class="results-grid" aria-label="Detailed analysis breakdown">
+    {% for item in results %}
+    <article class="result-card">
+        <div class="result-card-header">
+            <div>
+                <span class="modality-pill">{{ item.modality }}</span>
+                <h3>{{ item.method }}</h3>
+            </div>
+            <span class="status-pill {{ 'status-spam' if item.is_spam else 'status-safe' }}">
+                {{ item.label }}
+            </span>
+        </div>
+
+        {% set display_score = item.confidence if item.confidence is not none else item.heuristic_score %}
+        {% if display_score is not none %}
+        <div class="meter-block">
+            <div class="meter-header">
+                <span>{{ item.confidence_label }}</span>
+                <strong>{{ display_score }}%</strong>
+            </div>
+            <div class="progress-track">
+                <div
+                    class="progress-fill {{ 'fill-spam' if item.is_spam else 'fill-safe' }}"
+                    style="width: {{ display_score }}%;"
+                ></div>
+            </div>
+        </div>
+        {% endif %}
+
+        {% if item.modality == 'Text' %}
+        <div class="prob-bars">
+            <div class="dist-row">
+                <div class="dist-labels">
+                    <span>Spam Probability</span>
+                    <strong>{{ item.spam_probability }}%</strong>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill fill-spam" style="width: {{ item.spam_probability }}%;"></div>
+                </div>
+            </div>
+            <div class="dist-row">
+                <div class="dist-labels">
+                    <span>Not Spam Probability</span>
+                    <strong>{{ item.ham_probability }}%</strong>
+                </div>
+                <div class="progress-track">
+                    <div class="progress-fill fill-safe" style="width: {{ item.ham_probability }}%;"></div>
+                </div>
+            </div>
+        </div>
+
+        <div class="submitted-box">
+            <h4>Submitted Message</h4>
+            <p class="submitted-text">{{ item.input_preview }}</p>
+        </div>
+        {% endif %}
+
+        {% if item.modality == 'Image' %}
+        <div class="image-result-meta">
+            <span><strong>File:</strong> {{ item.filename }}</span>
+            <span><strong>Dimensions:</strong> {{ item.dimensions }}</span>
+            <span><strong>Format:</strong> {{ item.format }}</span>
+        </div>
+
+        {% if image_preview %}
+        <div class="result-image-wrap">
+            <img src="{{ image_preview }}" alt="Analyzed image preview">
+        </div>
+        {% endif %}
+        {% endif %}
+
+        <div class="signals-box">
+            <h4>Key Detection Signals</h4>
+            <ul>
+                {% for signal in item.signals %}
+                <li>{{ signal }}</li>
+                {% endfor %}
+            </ul>
+        </div>
+
+        <div class="model-disclaimer">
+            <strong>Model Transparency:</strong> {{ item.model_note }}
+        </div>
+    </article>
+    {% endfor %}
+</section>
+
+<div class="result-actions">
+    <a href="{{ url_for('scanner') }}" class="btn-primary">Run Another Scan</a>
+    <a href="{{ url_for('dashboard') }}" class="btn-secondary">Back to Dashboard</a>
+</div>
+{% endblock %}

@@ -1,0 +1,75 @@
+{% extends "base.html" %}
+
+{% block title %}ShieldAI — AI-Powered Multimodal Spam Detection{% endblock %}
+
+{% block content %}
+<section class="landing-hero">
+    <div class="hero-pill">
+        <span class="pulse-ring" aria-hidden="true"></span>
+        Full-Stack Cybersecurity Defense
+    </div>
+    <h1>Detect Phishing Text &amp; Suspicious Images with <span class="gradient-text">ShieldAI</span></h1>
+    <p class="hero-subtitle">
+        A beginner-friendly, full-stack multimodal spam detection platform combining scikit-learn
+        text classification, visual heuristic image inspection, and private per-user SQLite scan tracking.
+    </p>
+    <div class="hero-cta">
+        {% if current_user %}
+            <a href="{{ url_for('dashboard') }}" class="btn-primary">Open Dashboard</a>
+            <a href="{{ url_for('scanner') }}" class="btn-secondary">Launch Spam Scanner</a>
+        {% else %}
+            <a href="{{ url_for('register') }}" class="btn-primary">Create Free Account</a>
+            <a href="{{ url_for('login') }}" class="btn-secondary">Sign In</a>
+        {% endif %}
+    </div>
+</section>
+
+<section class="feature-grid" id="features" aria-label="Core platform capabilities">
+    <article class="glass-card">
+        <div class="feature-icon" aria-hidden="true">💬</div>
+        <h3>Text Only Detection</h3>
+        <p>Evaluates SMS, emails, and chat payloads using a trained TF-IDF + Multinomial Naive Bayes classifier with probability bars.</p>
+    </article>
+
+    <article class="glass-card">
+        <div class="feature-icon" aria-hidden="true">🖼️</div>
+        <h3>Image Only Inspection</h3>
+        <p>Validates uploaded PNG/JPG/WEBP/GIF/BMP images securely and inspects promotional contrast, QR patterns, and color cues.</p>
+    </article>
+
+    <article class="glass-card">
+        <div class="feature-icon" aria-hidden="true">⚡</div>
+        <h3>Multimodal Fusion</h3>
+        <p>Scan suspicious text alongside an attached screenshot or banner image in one unified request with combined verdicts.</p>
+    </article>
+
+    <article class="glass-card">
+        <div class="feature-icon" aria-hidden="true">🔐</div>
+        <h3>Private User History</h3>
+        <p>Every scan is stored in SQLite under your personal account with Werkzeug password hashing and CSRF-protected routes.</p>
+    </article>
+</section>
+
+<section class="models-section" id="models" aria-labelledby="landing-models-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Honest Architecture</span>
+            <h2 id="landing-models-heading">Detection Engines &amp; Transparency</h2>
+        </div>
+    </div>
+
+    <div class="info-grid">
+        <article class="info-card">
+            <div class="info-tag tag-ml">Trained Starter ML</div>
+            <h3>{{ text_model_info.name }}</h3>
+            <p>{{ text_model_info.note }}</p>
+        </article>
+
+        <article class="info-card">
+            <div class="info-tag tag-heuristic">Visual Heuristics</div>
+            <h3>{{ image_model_info.name }}</h3>
+            <p>{{ image_model_info.note }}</p>
+        </article>
+    </div>
+</section>
+{% endblock %}

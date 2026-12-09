@@ -1,0 +1,79 @@
+{% extends "base.html" %}
+
+{% block title %}Profile — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Account Identity</span>
+        <h1>User Profile</h1>
+        <p class="hero-subtitle">Manage your ShieldAI account details and review your activity summary.</p>
+    </div>
+    <a href="{{ url_for('settings') }}" class="btn-secondary">Security Settings</a>
+</section>
+
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="analytics-panels">
+    <article class="glass-card profile-card">
+        <div class="profile-head">
+            <div class="profile-avatar" aria-hidden="true">{{ current_user.username[0] | upper }}</div>
+            <div>
+                <h2>{{ current_user.username }}</h2>
+                <p>{{ current_user.email }}</p>
+                <small>Member since: {{ current_user.created_at }}</small>
+            </div>
+        </div>
+
+        <div class="profile-stats">
+            <div class="prob-item">
+                <span>Total Scans</span>
+                <strong>{{ stats.total_scans }}</strong>
+            </div>
+            <div class="prob-item">
+                <span>Spam Flagged</span>
+                <strong>{{ stats.spam_detections }}</strong>
+            </div>
+            <div class="prob-item">
+                <span>Safe Verified</span>
+                <strong>{{ stats.safe_detections }}</strong>
+            </div>
+        </div>
+    </article>
+
+    <article class="glass-card">
+        <h3>Update Profile Details</h3>
+        <form action="{{ url_for('profile') }}" method="POST" class="auth-form" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="username">Username</label>
+                <input
+                    type="text"
+                    id="username"
+                    name="username"
+                    value="{{ current_user.username }}"
+                    minlength="3"
+                    maxlength="40"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="email">Email Address</label>
+                <input
+                    type="email"
+                    id="email"
+                    name="email"
+                    value="{{ current_user.email }}"
+                    required
+                >
+            </div>
+
+            <button type="submit" class="btn-primary">Save Changes</button>
+        </form>
+    </article>
+</section>
+{% endblock %}

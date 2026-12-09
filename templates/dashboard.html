@@ -1,0 +1,153 @@
+{% extends "base.html" %}
+
+{% block title %}Dashboard — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Security Overview</span>
+        <h1>Welcome back, <span class="gradient-text">{{ current_user.username }}</span></h1>
+        <p class="hero-subtitle">Real-time threat metrics and recent scan activity from your SQLite database.</p>
+    </div>
+    <a href="{{ url_for('scanner') }}" class="btn-primary">+ New Scan</a>
+</section>
+
+<!-- KPI Cards -->
+<section class="kpi-grid kpi-grid-6" aria-label="User scan statistics">
+    <article class="kpi-card">
+        <span class="kpi-label">Total Scans</span>
+        <strong class="kpi-value">{{ stats.total_scans }}</strong>
+        <small class="kpi-sub">All saved scans</small>
+    </article>
+
+    <article class="kpi-card kpi-spam">
+        <span class="kpi-label">Spam Detections</span>
+        <strong class="kpi-value">{{ stats.spam_detections }}</strong>
+        <small class="kpi-sub">{{ stats.spam_rate }}% spam rate</small>
+    </article>
+
+    <article class="kpi-card kpi-safe">
+        <span class="kpi-label">Safe Detections</span>
+        <strong class="kpi-value">{{ stats.safe_detections }}</strong>
+        <small class="kpi-sub">{{ stats.safe_rate }}% safe rate</small>
+    </article>
+
+    <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Text Scans</span>
+        <strong class="kpi-value">{{ stats.text_scans }}</strong>
+        <small class="kpi-sub">TF-IDF + Naive Bayes</small>
+    </article>
+
+    <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Image Scans</span>
+        <strong class="kpi-value">{{ stats.image_scans }}</strong>
+        <small class="kpi-sub">Visual heuristics</small>
+    </article>
+
+    <article class="kpi-card kpi-accent">
+        <span class="kpi-label">Multimodal Scans</span>
+        <strong class="kpi-value">{{ stats.multimodal_scans }}</strong>
+        <small class="kpi-sub">Text + Image combined</small>
+    </article>
+</section>
+
+<!-- Interactive Charts & Recent Activity -->
+<section class="analytics-panels" aria-label="Interactive charts">
+    <article class="glass-card chart-card">
+        <div class="chart-header">
+            <div>
+                <h3>Spam vs. Safe Breakdown</h3>
+                <small>Hover a segment for exact counts</small>
+            </div>
+            <span class="meta-pill">Avg Score: {{ stats.avg_score }}%</span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="verdictChart" width="320" height="220" aria-label="Donut chart of spam versus safe detections"></canvas>
+            <div id="verdictChartTooltip" class="chart-tooltip hidden"></div>
+        </div>
+        <div class="chart-legend">
+            <span><i class="legend-dot dot-spam"></i> Spam ({{ stats.spam_detections }})</span>
+            <span><i class="legend-dot dot-safe"></i> Not Spam ({{ stats.safe_detections }})</span>
+        </div>
+    </article>
+
+    <article class="glass-card chart-card">
+        <div class="chart-header">
+            <div>
+                <h3>Scans by Detection Mode</h3>
+                <small>Interactive bar chart from your scan history</small>
+            </div>
+            <span class="meta-pill">{{ stats.total_scans }} total</span>
+        </div>
+        <div class="canvas-wrap">
+            <canvas id="modalityChart" width="380" height="220" aria-label="Bar chart of scans by detection mode"></canvas>
+            <div id="modalityChartTooltip" class="chart-tooltip hidden"></div>
+        </div>
+    </article>
+</section>
+
+<!-- Recent Activity & Scan History Table -->
+<section class="history-section" aria-labelledby="recent-activity-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Recent Activity</span>
+            <h2 id="recent-activity-heading">Latest Scans</h2>
+        </div>
+        <a href="{{ url_for('history') }}" class="btn-secondary">View Full History</a>
+    </div>
+
+    <div class="history-card">
+        <div class="table-wrap">
+            <table class="history-table">
+                <thead>
+                    <tr>
+                        <th scope="col">Time</th>
+                        <th scope="col">Mode</th>
+                        <th scope="col">Submitted Content</th>
+                        <th scope="col">Verdict</th>
+                        <th scope="col">Score</th>
+                        <th scope="col">Details</th>
+                    </tr>
+                </thead>
+                <tbody>
+                    {% if stats.recent_activity %}
+                        {% for row in stats.recent_activity %}
+                        <tr>
+                            <td data-label="Time">{{ row.created_at }}</td>
+                            <td data-label="Mode"><span class="mode-tag">{{ row.modality }}</span></td>
+                            <td data-label="Content" class="history-input">{{ row.input_summary }}</td>
+                            <td data-label="Verdict">
+                                <span class="status-pill {{ 'status-spam' if row.is_spam else 'status-safe' }}">{{ row.prediction }}</span>
+                            </td>
+                            <td data-label="Score">
+                                <strong>{{ row.confidence_score if row.confidence_score is not none else '—' }}{% if row.confidence_score is not none %}%{% endif %}</strong>
+                            </td>
+                            <td data-label="Details">
+                                <a href="{{ url_for('history_detail', scan_id=row.id) }}" class="link-action">Inspect</a>
+                            </td>
+                        </tr>
+                        {% endfor %}
+                    {% else %}
+                        <tr>
+                            <td colspan="6" class="history-empty">
+                                No scans recorded yet. Click <strong>+ New Scan</strong> to run your first Text, Image, or Multimodal check.
+                            </td>
+                        </tr>
+                    {% endif %}
+                </tbody>
+            </table>
+        </div>
+    </div>
+</section>
+
+<script id="dashboard-chart-data" type="application/json">
+{{ {
+    "total_scans": stats.total_scans,
+    "spam_detections": stats.spam_detections,
+    "safe_detections": stats.safe_detections,
+    "text_scans": stats.text_scans,
+    "image_scans": stats.image_scans,
+    "multimodal_scans": stats.multimodal_scans
+} | tojson }}
+</script>
+{% endblock %}

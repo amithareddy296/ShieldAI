@@ -1,0 +1,671 @@
+/**
+ * ShieldAI Full-Stack Frontend Interactivity
+ * - Responsive sidebar & public navbar toggles
+ * - Password visibility toggles & register password match hint
+ * - Interactive Dashboard Canvas Charts (Verdict Donut & Modality Bar)
+ * - 3-Mode Scanner (Text Only, Image Only, Multimodal) with drag-and-drop,
+ *   file validation, CSRF-protected AJAX submission, and live probability bars
+ */
+
+document.addEventListener("DOMContentLoaded", () => {
+    const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+    const csrfToken = csrfMeta ? csrfMeta.getAttribute("content") : "";
+    const toastContainer = document.getElementById("toast-container");
+
+    function showToast(message, type = "success") {
+        if (!toastContainer) return;
+        const toast = document.createElement("div");
+        toast.className = `toast toast-${type}`;
+        toast.setAttribute("role", "status");
+
+        const msgSpan = document.createElement("span");
+        msgSpan.textContent = message;
+
+        const closeBtn = document.createElement("button");
+        closeBtn.type = "button";
+        closeBtn.className = "toast-close";
+        closeBtn.setAttribute("aria-label", "Dismiss notification");
+        closeBtn.textContent = "×";
+        closeBtn.addEventListener("click", () => toast.remove());
+
+        toast.append(msgSpan, closeBtn);
+        toastContainer.appendChild(toast);
+
+        setTimeout(() => {
+            if (toast.isConnected) toast.remove();
+        }, 5000);
+    }
+
+    // ------------------------------------------------------------------
+    // Sidebar & Public Mobile Navigation
+    // ------------------------------------------------------------------
+    const sidebarToggle = document.getElementById("sidebar-toggle");
+    const sidebar = document.getElementById("app-sidebar");
+    const backdrop = document.getElementById("sidebar-backdrop");
+
+    function closeSidebar() {
+        if (!sidebar) return;
+        sidebar.classList.remove("open");
+        if (backdrop) backdrop.classList.add("hidden");
+        if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", "false");
+    }
+
+    if (sidebarToggle && sidebar) {
+        sidebarToggle.addEventListener("click", () => {
+            const isOpen = sidebar.classList.toggle("open");
+            if (backdrop) backdrop.classList.toggle("hidden", !isOpen);
+            sidebarToggle.setAttribute("aria-expanded", String(isOpen));
+        });
+        if (backdrop) backdrop.addEventListener("click", closeSidebar);
+        document.addEventListener("keydown", (event) => {
+            if (event.key === "Escape") closeSidebar();
+        });
+    }
+
+    const publicToggle = document.getElementById("public-nav-toggle");
+    const publicNav = document.getElementById("public-nav");
+    if (publicToggle && publicNav) {
+        publicToggle.addEventListener("click", () => {
+            const isOpen = publicNav.classList.toggle("open");
+            publicToggle.setAttribute("aria-expanded", String(isOpen));
+        });
+    }
+
+    // ------------------------------------------------------------------
+    // Password Show/Hide Toggles
+    // ------------------------------------------------------------------
+    document.querySelectorAll(".toggle-password").forEach((btn) => {
+        btn.addEventListener("click", () => {
+            const target = document.getElementById(btn.dataset.target);
+            if (!target) return;
+            const reveal = target.type === "password";
+            target.type = reveal ? "text" : "password";
+            btn.textContent = reveal ? "Hide" : "Show";
+        });
+    });
+
+    // ------------------------------------------------------------------
+    // Interactive Dashboard Charts (Real SQLite Data)
+    // ------------------------------------------------------------------
+    const chartDataEl = document.getElementById("dashboard-chart-data");
+    if (chartDataEl) {
+        const stats = JSON.parse(chartDataEl.textContent || "{}");
+        initVerdictDonutChart(stats);
+        initModalityBarChart(stats);
+    }
+
+    function initVerdictDonutChart(stats) {
+        const canvas = document.getElementById("verdictChart");
+        const tooltip = document.getElementById("verdictChartTooltip");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+        const cx = w / 2;
+        const cy = h / 2;
+        const outerR = 82;
+        const innerR = 52;
+
+        const total = stats.total_scans || 0;
+        const segments = total > 0
+            ? [
+                { label: "Spam", value: stats.spam_detections, color: "#ef4444" },
+                { label: "Not Spam", value: stats.safe_detections, color: "#10b981" },
+            ]
+            : [{ label: "No Scans Yet", value: 1, color: "#1b3164" }];
+
+        const sum = segments.reduce((acc, s) => acc + s.value, 0);
+        let start = -Math.PI / 2;
+        const arcs = [];
+
+        ctx.clearRect(0, 0, w, h);
+        segments.forEach((seg) => {
+            const sweep = (seg.value / sum) * Math.PI * 2;
+            const end = start + sweep;
+            ctx.beginPath();
+            ctx.arc(cx, cy, outerR, start, end);
+            ctx.arc(cx, cy, innerR, end, start, true);
+            ctx.closePath();
+            ctx.fillStyle = seg.color;
+            ctx.fill();
+            arcs.push({ ...seg, start, end });
+            start = end;
+        });
+
+        ctx.fillStyle = "#f1f5f9";
+        ctx.textAlign = "center";
+        ctx.font = "bold 24px Segoe UI, sans-serif";
+        ctx.fillText(String(total), cx, cy + 4);
+        ctx.fillStyle = "#94a3b8";
+        ctx.font = "12px Segoe UI, sans-serif";
+        ctx.fillText("Total Scans", cx, cy + 22);
+
+        if (tooltip && total > 0) {
+            canvas.addEventListener("mousemove", (event) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = ((event.clientX - rect.left) / rect.width) * w;
+                const y = ((event.clientY - rect.top) / rect.height) * h;
+                const dx = x - cx;
+                const dy = y - cy;
+                const dist = Math.hypot(dx, dy);
+
+                if (dist >= innerR && dist <= outerR) {
+                    let angle = Math.atan2(dy, dx);
+                    if (angle < -Math.PI / 2) angle += Math.PI * 2;
+                    const hit = arcs.find((a) => angle >= a.start && angle <= a.end);
+                    if (hit) {
+                        const pct = ((hit.value / total) * 100).toFixed(1);
+                        tooltip.textContent = `${hit.label}: ${hit.value} (${pct}%)`;
+                        tooltip.style.left = `${event.clientX - rect.left + 12}px`;
+                        tooltip.style.top = `${event.clientY - rect.top - 10}px`;
+                        tooltip.classList.remove("hidden");
+                        return;
+                    }
+                }
+                tooltip.classList.add("hidden");
+            });
+            canvas.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+        }
+    }
+
+    function initModalityBarChart(stats) {
+        const canvas = document.getElementById("modalityChart");
+        const tooltip = document.getElementById("modalityChartTooltip");
+        if (!canvas) return;
+        const ctx = canvas.getContext("2d");
+        const w = canvas.width;
+        const h = canvas.height;
+
+        const bars = [
+            { label: "Text Only", value: stats.text_scans || 0, color: "#3b82f6" },
+            { label: "Image Only", value: stats.image_scans || 0, color: "#22d3ee" },
+            { label: "Multimodal", value: stats.multimodal_scans || 0, color: "#6366f1" },
+        ];
+        const maxVal = Math.max(...bars.map((b) => b.value), 1);
+        const padLeft = 36;
+        const padBottom = 38;
+        const padTop = 22;
+        const chartH = h - padBottom - padTop;
+        const barWidth = 58;
+        const gap = (w - padLeft - 20 - bars.length * barWidth) / (bars.length + 1);
+        const rects = [];
+
+        ctx.clearRect(0, 0, w, h);
+
+        // Baseline & subtle grid
+        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.lineWidth = 1;
+        for (let i = 0; i <= 4; i++) {
+            const y = padTop + (chartH / 4) * i;
+            ctx.beginPath();
+            ctx.moveTo(padLeft, y);
+            ctx.lineTo(w - 16, y);
+            ctx.stroke();
+        }
+
+        bars.forEach((bar, idx) => {
+            const x = padLeft + gap * (idx + 1) + barWidth * idx;
+            const barH = bar.value > 0 ? Math.max((bar.value / maxVal) * chartH, 6) : 3;
+            const y = padTop + chartH - barH;
+
+            ctx.fillStyle = bar.value > 0 ? bar.color : "#1b3164";
+            ctx.beginPath();
+            ctx.roundRect(x, y, barWidth, barH, [6, 6, 0, 0]);
+            ctx.fill();
+
+            ctx.fillStyle = "#f1f5f9";
+            ctx.font = "bold 12px Segoe UI, sans-serif";
+            ctx.textAlign = "center";
+            ctx.fillText(String(bar.value), x + barWidth / 2, y - 6);
+
+            ctx.fillStyle = "#94a3b8";
+            ctx.font = "12px Segoe UI, sans-serif";
+            ctx.fillText(bar.label, x + barWidth / 2, h - 14);
+
+            rects.push({ ...bar, x, y, w: barWidth, h: barH });
+        });
+
+        if (tooltip) {
+            canvas.addEventListener("mousemove", (event) => {
+                const rect = canvas.getBoundingClientRect();
+                const x = ((event.clientX - rect.left) / rect.width) * w;
+                const y = ((event.clientY - rect.top) / rect.height) * h;
+                const hit = rects.find((b) => x >= b.x && x <= b.x + b.w && y >= padTop && y <= padTop + chartH);
+                if (hit) {
+                    tooltip.textContent = `${hit.label}: ${hit.value} scan(s)`;
+                    tooltip.style.left = `${event.clientX - rect.left + 12}px`;
+                    tooltip.style.top = `${event.clientY - rect.top - 10}px`;
+                    tooltip.classList.remove("hidden");
+                } else {
+                    tooltip.classList.add("hidden");
+                }
+            });
+            canvas.addEventListener("mouseleave", () => tooltip.classList.add("hidden"));
+        }
+    }
+
+    // ------------------------------------------------------------------
+    // Spam Scanner Workspace (/scanner)
+    // ------------------------------------------------------------------
+    const form = document.getElementById("scan-form");
+    if (!form) return;
+
+    const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
+    const scanModeInput = document.getElementById("scan_mode");
+    const modeHint = document.getElementById("mode-hint");
+    const inputGrid = document.getElementById("input-grid");
+    const textPanel = document.getElementById("text-panel");
+    const imagePanel = document.getElementById("image-panel");
+
+    const textArea = document.getElementById("text_message");
+    const charCount = document.getElementById("char-count");
+    const sampleSpamBtn = document.getElementById("sample-spam-btn");
+    const sampleSafeBtn = document.getElementById("sample-safe-btn");
+    const clearTextBtn = document.getElementById("clear-text-btn");
+
+    const dropzone = document.getElementById("dropzone");
+    const fileInput = document.getElementById("image_file");
+    const placeholder = document.getElementById("dropzone-placeholder");
+    const previewBox = document.getElementById("image-preview-box");
+    const previewImg = document.getElementById("image-preview");
+    const fileNameLabel = document.getElementById("file-name");
+    const clearImageBtn = document.getElementById("clear-image-btn");
+
+    const clientError = document.getElementById("client-error");
+    const submitBtn = document.getElementById("submit-btn");
+    const btnSpinner = document.getElementById("btn-spinner");
+    const scanLoader = document.getElementById("scan-loader");
+    const liveResultSection = document.getElementById("live-result-section");
+
+    const MAX_FILE_BYTES = 5 * 1024 * 1024;
+    const ALLOWED_EXTENSIONS = new Set(["png", "jpg", "jpeg", "webp", "gif", "bmp"]);
+    const ALLOWED_MIME_TYPES = new Set([
+        "image/png",
+        "image/jpeg",
+        "image/webp",
+        "image/gif",
+        "image/bmp",
+        "image/x-ms-bmp",
+    ]);
+
+    let activeMode = "both";
+
+    function escapeHtml(value) {
+        return String(value ?? "")
+            .replace(/&/g, "&amp;")
+            .replace(/</g, "&lt;")
+            .replace(/>/g, "&gt;")
+            .replace(/"/g, "&quot;")
+            .replace(/'/g, "&#39;");
+    }
+
+    function showError(message) {
+        clientError.textContent = message;
+        clientError.classList.remove("hidden");
+        showToast(message, "error");
+    }
+
+    function clearError() {
+        clientError.textContent = "";
+        clientError.classList.add("hidden");
+    }
+
+    function updateCharCount() {
+        charCount.textContent = `${textArea.value.length} / 10000`;
+    }
+
+    function setLoading(isLoading) {
+        submitBtn.disabled = isLoading;
+        btnSpinner.classList.toggle("hidden", !isLoading);
+        scanLoader.classList.toggle("hidden", !isLoading);
+        submitBtn.querySelector(".btn-label").textContent = isLoading
+            ? "Scanning..."
+            : "Run Threat Scan";
+    }
+
+    function setMode(mode) {
+        activeMode = mode;
+        scanModeInput.value = mode;
+        clearError();
+
+        tabButtons.forEach((btn) => {
+            const isSelected = btn.dataset.mode === mode;
+            btn.classList.toggle("active", isSelected);
+            btn.setAttribute("aria-selected", String(isSelected));
+        });
+
+        if (mode === "text") {
+            textPanel.classList.remove("hidden");
+            imagePanel.classList.add("hidden");
+            inputGrid.classList.add("single-column");
+            modeHint.textContent = "Text Only mode: analyzes message text";
+        } else if (mode === "image") {
+            textPanel.classList.add("hidden");
+            imagePanel.classList.remove("hidden");
+            inputGrid.classList.add("single-column");
+            modeHint.textContent = "Image Only mode: inspects visual image cues";
+        } else {
+            textPanel.classList.remove("hidden");
+            imagePanel.classList.remove("hidden");
+            inputGrid.classList.remove("single-column");
+            modeHint.textContent = "Multimodal mode: requires both text and an image";
+        }
+    }
+
+    function clearSelectedImage() {
+        fileInput.value = "";
+        previewImg.src = "";
+        fileNameLabel.textContent = "";
+        previewBox.classList.add("hidden");
+        placeholder.classList.remove("hidden");
+    }
+
+    function validateImageFile(file) {
+        if (!file) return "No image file selected.";
+        const ext = file.name.includes(".") ? file.name.split(".").pop().toLowerCase() : "";
+        if (!ALLOWED_EXTENSIONS.has(ext)) {
+            return "Unsupported file extension. Please upload PNG, JPG, JPEG, WEBP, GIF, or BMP.";
+        }
+        if (file.type && !ALLOWED_MIME_TYPES.has(file.type.toLowerCase())) {
+            return "Invalid image MIME type. Please upload a valid image file.";
+        }
+        if (file.size === 0) return "The selected image file is empty.";
+        if (file.size > MAX_FILE_BYTES) {
+            return "Image exceeds the 5 MB limit. Please choose a smaller image.";
+        }
+        return null;
+    }
+
+    function handleImageSelection(file) {
+        clearError();
+        if (!file) {
+            clearSelectedImage();
+            return;
+        }
+        const validationError = validateImageFile(file);
+        if (validationError) {
+            clearSelectedImage();
+            showError(validationError);
+            return;
+        }
+        const reader = new FileReader();
+        reader.onload = (event) => {
+            previewImg.src = event.target.result;
+            const sizeKb = (file.size / 1024).toFixed(1);
+            fileNameLabel.textContent = `${file.name} (${sizeKb} KB)`;
+            placeholder.classList.add("hidden");
+            previewBox.classList.remove("hidden");
+        };
+        reader.readAsDataURL(file);
+    }
+
+    function renderLiveResults(payload) {
+        const { overall, results, image_preview: imagePreview, scan_record: record } = payload;
+        const verdictClass = overall.is_spam ? "verdict-spam" : "verdict-safe";
+
+        const cardsHtml = results
+            .map((item) => {
+                const isSpam = Boolean(item.is_spam);
+                const statusClass = isSpam ? "status-spam" : "status-safe";
+                const fillClass = isSpam ? "fill-spam" : "fill-safe";
+                const score = item.confidence !== null ? item.confidence : item.heuristic_score;
+
+                let extraHtml = "";
+                if (item.modality === "Text") {
+                    extraHtml = `
+                        <div class="prob-bars">
+                            <div class="dist-row">
+                                <div class="dist-labels">
+                                    <span>Spam Probability</span>
+                                    <strong>${escapeHtml(item.spam_probability)}%</strong>
+                                </div>
+                                <div class="progress-track">
+                                    <div class="progress-fill fill-spam" style="width: ${Number(item.spam_probability)}%;"></div>
+                                </div>
+                            </div>
+                            <div class="dist-row">
+                                <div class="dist-labels">
+                                    <span>Not Spam Probability</span>
+                                    <strong>${escapeHtml(item.ham_probability)}%</strong>
+                                </div>
+                                <div class="progress-track">
+                                    <div class="progress-fill fill-safe" style="width: ${Number(item.ham_probability)}%;"></div>
+                                </div>
+                            </div>
+                        </div>
+                        <div class="submitted-box">
+                            <h4>Submitted Message</h4>
+                            <p class="submitted-text">${escapeHtml(item.input_preview || textArea.value.trim())}</p>
+                        </div>
+                    `;
+                } else if (item.modality === "Image") {
+                    const imgHtml = imagePreview
+                        ? `<div class="result-image-wrap"><img src="${imagePreview}" alt="Analyzed upload preview"></div>`
+                        : "";
+                    extraHtml = `
+                        <div class="image-result-meta">
+                            <span><strong>File:</strong> ${escapeHtml(item.filename)}</span>
+                            <span><strong>Dimensions:</strong> ${escapeHtml(item.dimensions)}</span>
+                            <span><strong>Format:</strong> ${escapeHtml(item.format)}</span>
+                        </div>
+                        ${imgHtml}
+                    `;
+                }
+
+                const signalsHtml = (item.signals || [])
+                    .map((sig) => `<li>${escapeHtml(sig)}</li>`)
+                    .join("");
+
+                return `
+                    <article class="result-card">
+                        <div class="result-card-header">
+                            <div>
+                                <span class="modality-pill">${escapeHtml(item.modality)}</span>
+                                <h3>${escapeHtml(item.method)}</h3>
+                            </div>
+                            <span class="status-pill ${statusClass}">${escapeHtml(item.label)}</span>
+                        </div>
+                        <div class="meter-block">
+                            <div class="meter-header">
+                                <span>${escapeHtml(item.confidence_label)}</span>
+                                <strong>${escapeHtml(score)}%</strong>
+                            </div>
+                            <div class="progress-track">
+                                <div class="progress-fill ${fillClass}" style="width: ${Number(score)}%;"></div>
+                            </div>
+                        </div>
+                        ${extraHtml}
+                        <div class="signals-box">
+                            <h4>Key Detection Signals</h4>
+                            <ul>${signalsHtml}</ul>
+                        </div>
+                        <div class="model-disclaimer">
+                            <strong>Model Transparency:</strong> ${escapeHtml(item.model_note)}
+                        </div>
+                    </article>
+                `;
+            })
+            .join("");
+
+        const scoreBoxHtml =
+            overall.primary_score !== null && overall.primary_score !== undefined
+                ? `
+                <div class="verdict-score-box">
+                    <span class="score-label">${escapeHtml(overall.primary_score_label)}</span>
+                    <strong class="score-value">${escapeHtml(overall.primary_score)}%</strong>
+                </div>`
+                : "";
+
+        liveResultSection.innerHTML = `
+            <div class="section-header">
+                <div>
+                    <span class="section-eyebrow">Saved to Your History (#${escapeHtml(record.id)})</span>
+                    <h2>Detection Result</h2>
+                </div>
+                <a href="/history/${escapeHtml(record.id)}" class="btn-secondary btn-sm">Open Saved Report</a>
+            </div>
+            <div class="verdict-banner ${verdictClass}">
+                <div class="verdict-top">
+                    <div>
+                        <span class="mode-badge">${escapeHtml(overall.mode_label)}</span>
+                        <h2>${escapeHtml(overall.label)}</h2>
+                        <p class="verdict-summary">${escapeHtml(overall.summary)}</p>
+                    </div>
+                    ${scoreBoxHtml}
+                </div>
+            </div>
+            <div class="results-grid">${cardsHtml}</div>
+        `;
+        liveResultSection.classList.remove("hidden");
+        liveResultSection.scrollIntoView({ behavior: "smooth", block: "start" });
+    }
+
+    tabButtons.forEach((btn, idx) => {
+        btn.addEventListener("click", () => setMode(btn.dataset.mode));
+        btn.addEventListener("keydown", (event) => {
+            if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
+                event.preventDefault();
+                const dir = event.key === "ArrowRight" ? 1 : -1;
+                const next = tabButtons[(idx + dir + tabButtons.length) % tabButtons.length];
+                next.focus();
+                setMode(next.dataset.mode);
+            }
+        });
+    });
+
+    textArea.addEventListener("input", () => {
+        updateCharCount();
+        clearError();
+    });
+
+    sampleSpamBtn.addEventListener("click", () => {
+        textArea.value =
+            "URGENT! Your bank account has been suspended. Verify your password and OTP immediately at http://secure-login-check.com to claim your $500 bonus!";
+        updateCharCount();
+        clearError();
+        showToast("Loaded sample spam text.", "success");
+    });
+
+    sampleSafeBtn.addEventListener("click", () => {
+        textArea.value =
+            "Hi! Just checking if we are still meeting at 4 PM for our Python project review in the library.";
+        updateCharCount();
+        clearError();
+        showToast("Loaded sample safe text.", "success");
+    });
+
+    clearTextBtn.addEventListener("click", () => {
+        textArea.value = "";
+        updateCharCount();
+        clearError();
+    });
+
+    dropzone.addEventListener("click", (event) => {
+        if (event.target === clearImageBtn) return;
+        fileInput.click();
+    });
+
+    dropzone.addEventListener("keydown", (event) => {
+        if (event.key === "Enter" || event.key === " ") {
+            event.preventDefault();
+            fileInput.click();
+        }
+    });
+
+    fileInput.addEventListener("change", () => handleImageSelection(fileInput.files[0]));
+
+    ["dragenter", "dragover"].forEach((eventName) => {
+        dropzone.addEventListener(eventName, (event) => {
+            event.preventDefault();
+            dropzone.classList.add("drag-over");
+        });
+    });
+
+    ["dragleave", "drop"].forEach((eventName) => {
+        dropzone.addEventListener(eventName, (event) => {
+            event.preventDefault();
+            dropzone.classList.remove("drag-over");
+        });
+    });
+
+    dropzone.addEventListener("drop", (event) => {
+        const droppedFile = event.dataTransfer.files[0];
+        if (!droppedFile) return;
+        const transfer = new DataTransfer();
+        transfer.items.add(droppedFile);
+        fileInput.files = transfer.files;
+        handleImageSelection(droppedFile);
+    });
+
+    clearImageBtn.addEventListener("click", (event) => {
+        event.stopPropagation();
+        clearSelectedImage();
+        clearError();
+    });
+
+    form.addEventListener("submit", async (event) => {
+        event.preventDefault();
+        clearError();
+
+        const trimmedText = textArea.value.trim();
+        const selectedFile = fileInput.files && fileInput.files[0];
+
+        if (activeMode === "text" && !trimmedText) {
+            showError("Please enter a text message for Text Only detection.");
+            return;
+        }
+        if (activeMode === "image" && !selectedFile) {
+            showError("Please upload an image for Image Only detection.");
+            return;
+        }
+        if (activeMode === "both" && (!trimmedText || !selectedFile)) {
+            showError("Multimodal mode requires both a text message and an uploaded image.");
+            return;
+        }
+
+        if (selectedFile && activeMode !== "text") {
+            const imgErr = validateImageFile(selectedFile);
+            if (imgErr) {
+                showError(imgErr);
+                return;
+            }
+        }
+
+        const formData = new FormData();
+        formData.append("scan_mode", activeMode);
+        if (activeMode !== "image") {
+            formData.append("text_message", trimmedText);
+        }
+        if (activeMode !== "text" && selectedFile) {
+            formData.append("image_file", selectedFile);
+        }
+
+        setLoading(true);
+        try {
+            const response = await fetch("/api/analyze", {
+                method: "POST",
+                headers: { "X-CSRFToken": csrfToken },
+                body: formData,
+            });
+            const data = await response.json();
+
+            if (!response.ok) {
+                showError(data.error || "Scan failed. Please check your input and try again.");
+                return;
+            }
+
+            renderLiveResults(data);
+            showToast(
+                `Scan saved — Verdict: ${data.overall.label}`,
+                data.overall.is_spam ? "error" : "success"
+            );
+        } catch (_err) {
+            showError("Unable to reach the ShieldAI server. Make sure Flask is running.");
+        } finally {
+            setLoading(false);
+        }
+    });
+
+    updateCharCount();
+    setMode("both");
+});
