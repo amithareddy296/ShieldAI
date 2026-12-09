@@ -12,7 +12,7 @@
     <div class="nav-actions">
         <a href="{{ url_for('scanner') }}" class="btn-primary">+ New Scan</a>
         {% if records %}
-        <form action="{{ url_for('api_clear_history') }}" method="POST" onsubmit="return confirm('Clear all of your saved scan history?');">
+        <form action="{{ url_for('api_clear_history') }}" method="POST" class="js-confirm-form" data-confirm="Clear all of your saved scan history?">
             <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
             <input type="hidden" name="redirect_to" value="history">
             <button type="submit" class="btn-danger">Clear All</button>
@@ -30,20 +30,20 @@
 
         <div class="form-group">
             <label for="verdict">Verdict</label>
-            <select id="verdict" name="verdict">
-                <option value="all" {{ 'selected' if verdict_filter == 'all' else '' }}>All Verdicts</option>
-                <option value="spam" {{ 'selected' if verdict_filter == 'spam' else '' }}>Spam</option>
-                <option value="safe" {{ 'selected' if verdict_filter == 'safe' else '' }}>Not Spam</option>
+            <select id="verdict" name="verdict" data-selected="{{ verdict_filter }}">
+                <option value="all">All Verdicts</option>
+                <option value="spam">Spam</option>
+                <option value="safe">Not Spam</option>
             </select>
         </div>
 
         <div class="form-group">
             <label for="modality">Modality</label>
-            <select id="modality" name="modality">
-                <option value="all" {{ 'selected' if modality_filter == 'all' else '' }}>All Modes</option>
-                <option value="Text Only" {{ 'selected' if modality_filter == 'Text Only' else '' }}>Text Only</option>
-                <option value="Image Only" {{ 'selected' if modality_filter == 'Image Only' else '' }}>Image Only</option>
-                <option value="Multimodal" {{ 'selected' if modality_filter == 'Multimodal' else '' }}>Multimodal</option>
+            <select id="modality" name="modality" data-selected="{{ modality_filter }}">
+                <option value="all">All Modes</option>
+                <option value="Text Only">Text Only</option>
+                <option value="Image Only">Image Only</option>
+                <option value="Multimodal">Multimodal</option>
             </select>
         </div>
 

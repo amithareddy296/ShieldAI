@@ -104,7 +104,8 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
             probe.verify()
 
         with Image.open(BytesIO(image_bytes)) as img:
-            rgb_img = ImageOps.exif_transpose(img).convert("RGB")
+            transposed = ImageOps.exif_transpose(img) or img
+            rgb_img = transposed.convert("RGB")
             width, height = rgb_img.size
             metrics = _compute_visual_metrics(rgb_img)
 

@@ -52,7 +52,17 @@
 </section>
 
 <!-- Interactive Charts & Recent Activity -->
-<section class="analytics-panels" aria-label="Interactive charts">
+<section
+    id="dashboard-charts"
+    class="analytics-panels"
+    aria-label="Interactive charts"
+    data-total="{{ stats.total_scans }}"
+    data-spam="{{ stats.spam_detections }}"
+    data-safe="{{ stats.safe_detections }}"
+    data-text="{{ stats.text_scans }}"
+    data-image="{{ stats.image_scans }}"
+    data-multimodal="{{ stats.multimodal_scans }}"
+>
     <article class="glass-card chart-card">
         <div class="chart-header">
             <div>
@@ -139,15 +149,4 @@
         </div>
     </div>
 </section>
-
-<script id="dashboard-chart-data" type="application/json">
-{{ {
-    "total_scans": stats.total_scans,
-    "spam_detections": stats.spam_detections,
-    "safe_detections": stats.safe_detections,
-    "text_scans": stats.text_scans,
-    "image_scans": stats.image_scans,
-    "multimodal_scans": stats.multimodal_scans
-} | tojson }}
-</script>
 {% endblock %}

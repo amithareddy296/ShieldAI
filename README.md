@@ -19,9 +19,9 @@ ShieldAI is a beginner-friendly, full-stack Python and Flask cybersecurity web a
 - **Interactive User Dashboard & Pages**:
   - Landing page (`/`), Login (`/login`), Registration (`/register`), User Dashboard (`/dashboard`), Spam Scanner (`/scanner`), Scan Results (`/analyze`, `/history/<id>`), Scan History (`/history`), User Profile (`/profile`), and Settings (`/settings`).
   - Interactive Canvas charts (Spam vs. Safe Donut chart and Modality Breakdown Bar chart) populated directly from SQLite.
-- **Three Multimodal Detection Modes**:
-  - **Text Only (`model/text_model.py`)**: `scikit-learn` TF-IDF + Multinomial Naive Bayes classifier trained at startup on a 50-sample built-in starter dataset (25 Spam, 25 Not Spam). Displays ML confidence, Spam/Not Spam probability bars, and detected clues.
-  - **Image Only (`model/image_model.py`)**: `Pillow` + `NumPy` **Visual Heuristic Analyzer** (not a trained deep-learning CNN). Inspects edge/text contrast, QR/binary patterns, promotional color saturation, and banner aspect ratio, reporting a clearly labeled **Visual Heuristic Risk Score**.
+- **Three Dedicated Detection Modes**:
+  - **Text Only (`backend/model/text_model.py`)**: `scikit-learn` TF-IDF + Multinomial Naive Bayes classifier trained at startup on a 50-sample built-in starter dataset (25 Spam, 25 Not Spam). Displays ML confidence, Spam/Not Spam probability bars, and detected clues.
+  - **Image Only (`backend/model/image_model.py`)**: `Pillow` + `NumPy` **Visual Heuristic Analyzer** (not a trained deep-learning CNN). Inspects edge/text contrast, QR/binary patterns, promotional color saturation, and banner aspect ratio, reporting a clearly labeled **Visual Heuristic Risk Score**.
   - **Multimodal (Text + Image)**: Evaluates both modalities together and records the combined verdict to SQLite.
 
 ---
@@ -31,35 +31,37 @@ ShieldAI is a beginner-friendly, full-stack Python and Flask cybersecurity web a
 ```text
 multimodal_spam_detection/
 │
-├── app.py                  # Flask application, auth, CSRF, routes, and error handlers
-├── database.py             # SQLite initialization, parameterized queries, and analytics
-├── requirements.txt        # Python dependencies
-├── README.md               # Setup, security, and usage guide
-├── .gitignore              # Ignores venv/, __pycache__/, *.db, and OS artifacts
+├── backend/
+│   ├── __init__.py             # Marks backend as a Python package
+│   ├── app.py                  # Flask application, auth, CSRF, routes, and error handlers
+│   ├── database.py             # SQLite initialization, parameterized queries, and analytics
+│   └── model/
+│       ├── __init__.py         # Exports text and image analyzers
+│       ├── text_model.py       # Starter ML text classifier (TF-IDF + Multinomial Naive Bayes)
+│       └── image_model.py      # Visual heuristic image analyzer (Pillow + NumPy)
 │
-├── model/
-│   ├── __init__.py         # Exports text and image analyzers
-│   ├── text_model.py       # Starter ML text classifier (TF-IDF + Multinomial Naive Bayes)
-│   └── image_model.py      # Visual heuristic image analyzer (Pillow + NumPy)
+├── frontend/
+│   ├── templates/
+│   │   ├── base.html           # Shared responsive navbar, sidebar, CSRF meta, and flash alerts
+│   │   ├── landing.html        # Public landing page
+│   │   ├── login.html          # Sign-in page
+│   │   ├── register.html       # Registration page
+│   │   ├── dashboard.html      # User analytics dashboard with interactive Canvas charts
+│   │   ├── scanner.html        # 3-mode multimodal spam scanner
+│   │   ├── result.html         # Detailed scan result & probability breakdown
+│   │   ├── history.html        # Filterable personal scan history table
+│   │   ├── profile.html        # Profile details and update form
+│   │   ├── settings.html       # Password update and data management
+│   │   └── error.html          # Clean 403 / 404 error view
+│   └── static/
+│       ├── css/
+│       │   └── style.css       # Dark navy, cyan & electric blue responsive UI
+│       └── js/
+│           └── script.js       # Sidebar drawer, interactive charts, drag-and-drop & AJAX scanner
 │
-├── templates/
-│   ├── base.html           # Shared responsive navbar, sidebar, CSRF meta, and flash alerts
-│   ├── landing.html        # Public landing page
-│   ├── login.html          # Sign-in page
-│   ├── register.html       # Registration page
-│   ├── dashboard.html      # User analytics dashboard with interactive Canvas charts
-│   ├── scanner.html        # 3-mode multimodal spam scanner
-│   ├── result.html         # Detailed scan result & probability breakdown
-│   ├── history.html        # Filterable personal scan history table
-│   ├── profile.html        # Profile details and update form
-│   ├── settings.html       # Password update and data management
-│   └── error.html          # Clean 403 / 404 error view
-│
-└── static/
-    ├── css/
-    │   └── style.css       # Dark navy, cyan & electric blue responsive UI
-    └── js/
-        └── script.js       # Sidebar drawer, interactive charts, drag-and-drop & AJAX scanner
+├── requirements.txt            # Python dependencies
+├── README.md                   # Setup, security, and usage guide
+└── .gitignore                  # Ignores venv/, __pycache__/, *.db, and OS artifacts
 ```
 
 ---
@@ -90,9 +92,9 @@ multimodal_spam_detection/
 
 5. **Run the application**:
    ```powershell
-   python app.py
+   python backend/app.py
    ```
-   SQLite automatically creates `shieldai.db` on startup with the `users` and `scan_history` tables.
+   SQLite automatically creates `shieldai.db` in the project root on startup with the `users` and `scan_history` tables.
 
 6. **Open your browser** and visit:
    ```text

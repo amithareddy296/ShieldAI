@@ -75,9 +75,11 @@ document.addEventListener("DOMContentLoaded", () => {
     // Password Show/Hide Toggles
     // ------------------------------------------------------------------
     document.querySelectorAll(".toggle-password").forEach((btn) => {
+        if (!(btn instanceof HTMLElement)) return;
         btn.addEventListener("click", () => {
-            const target = document.getElementById(btn.dataset.target);
-            if (!target) return;
+            const targetId = btn.dataset.target;
+            const target = targetId ? document.getElementById(targetId) : null;
+            if (!(target instanceof HTMLInputElement)) return;
             const reveal = target.type === "password";
             target.type = reveal ? "text" : "password";
             btn.textContent = reveal ? "Hide" : "Show";
@@ -85,11 +87,44 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // ------------------------------------------------------------------
+    // Hydrate Progress Bars & Filter Selects (Clean HTML without inline CSS Jinja)
+    // ------------------------------------------------------------------
+    document.querySelectorAll(".progress-fill[data-width]").forEach((bar) => {
+        if (!(bar instanceof HTMLElement)) return;
+        const width = Number(bar.dataset.width);
+        if (!Number.isNaN(width)) {
+            bar.style.width = `${Math.max(0, Math.min(100, width))}%`;
+        }
+    });
+
+    document.querySelectorAll("select[data-selected]").forEach((select) => {
+        if (select instanceof HTMLSelectElement && select.dataset.selected) {
+            select.value = select.dataset.selected;
+        }
+    });
+
+    document.querySelectorAll("form.js-confirm-form").forEach((confirmForm) => {
+        confirmForm.addEventListener("submit", (event) => {
+            const msg = confirmForm.getAttribute("data-confirm") || "Are you sure?";
+            if (!window.confirm(msg)) {
+                event.preventDefault();
+            }
+        });
+    });
+
+    // ------------------------------------------------------------------
     // Interactive Dashboard Charts (Real SQLite Data)
     // ------------------------------------------------------------------
-    const chartDataEl = document.getElementById("dashboard-chart-data");
-    if (chartDataEl) {
-        const stats = JSON.parse(chartDataEl.textContent || "{}");
+    const chartSection = document.getElementById("dashboard-charts");
+    if (chartSection) {
+        const stats = {
+            total_scans: Number(chartSection.dataset.total || 0),
+            spam_detections: Number(chartSection.dataset.spam || 0),
+            safe_detections: Number(chartSection.dataset.safe || 0),
+            text_scans: Number(chartSection.dataset.text || 0),
+            image_scans: Number(chartSection.dataset.image || 0),
+            multimodal_scans: Number(chartSection.dataset.multimodal || 0),
+        };
         initVerdictDonutChart(stats);
         initModalityBarChart(stats);
     }
@@ -97,8 +132,9 @@ document.addEventListener("DOMContentLoaded", () => {
     function initVerdictDonutChart(stats) {
         const canvas = document.getElementById("verdictChart");
         const tooltip = document.getElementById("verdictChartTooltip");
-        if (!canvas) return;
+        if (!(canvas instanceof HTMLCanvasElement)) return;
         const ctx = canvas.getContext("2d");
+        if (!ctx) return;
         const w = canvas.width;
         const h = canvas.height;
         const cx = w / 2;
@@ -171,8 +207,9 @@ document.addEventListener("DOMContentLoaded", () => {
     function initModalityBarChart(stats) {
         const canvas = document.getElementById("modalityChart");
         const tooltip = document.getElementById("modalityChartTooltip");
-        if (!canvas) return;
+        if (!(canvas instanceof HTMLCanvasElement)) return;
         const ctx = canvas.getContext("2d");
+        if (!ctx) return;
         const w = canvas.width;
         const h = canvas.height;
 
@@ -288,6 +325,33 @@ document.addEventListener("DOMContentLoaded", () => {
         "image/x-ms-bmp",
     ]);
 
+    if (
+        !(scanModeInput instanceof HTMLInputElement) ||
+        !(textArea instanceof HTMLTextAreaElement) ||
+        !(fileInput instanceof HTMLInputElement) ||
+        !(previewImg instanceof HTMLImageElement) ||
+        !(submitBtn instanceof HTMLButtonElement) ||
+        !modeHint ||
+        !inputGrid ||
+        !textPanel ||
+        !imagePanel ||
+        !charCount ||
+        !sampleSpamBtn ||
+        !sampleSafeBtn ||
+        !clearTextBtn ||
+        !dropzone ||
+        !placeholder ||
+        !previewBox ||
+        !fileNameLabel ||
+        !clearImageBtn ||
+        !clientError ||
+        !btnSpinner ||
+        !scanLoader ||
+        !liveResultSection
+    ) {
+        return;
+    }
+
     let activeMode = "both";
 
     function escapeHtml(value) {
@@ -318,9 +382,10 @@ document.addEventListener("DOMContentLoaded", () => {
         submitBtn.disabled = isLoading;
         btnSpinner.classList.toggle("hidden", !isLoading);
         scanLoader.classList.toggle("hidden", !isLoading);
-        submitBtn.querySelector(".btn-label").textContent = isLoading
-            ? "Scanning..."
-            : "Run Threat Scan";
+        const btnLabel = submitBtn.querySelector(".btn-label");
+        if (btnLabel) {
+            btnLabel.textContent = isLoading ? "Scanning..." : "Run Threat Scan";
+        }
     }
 
     function setMode(mode) {
@@ -354,7 +419,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function clearSelectedImage() {
         fileInput.value = "";
-        previewImg.src = "";
+        previewImg.src = "data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw==";
         fileNameLabel.textContent = "";
         previewBox.classList.add("hidden");
         placeholder.classList.remove("hidden");
@@ -390,7 +455,7 @@ document.addEventListener("DOMContentLoaded", () => {
         }
         const reader = new FileReader();
         reader.onload = (event) => {
-            previewImg.src = event.target.result;
+            previewImg.src = String(event.target?.result || "");
             const sizeKb = (file.size / 1024).toFixed(1);
             fileNameLabel.textContent = `${file.name} (${sizeKb} KB)`;
             placeholder.classList.add("hidden");
@@ -521,14 +586,17 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     tabButtons.forEach((btn, idx) => {
-        btn.addEventListener("click", () => setMode(btn.dataset.mode));
+        if (!(btn instanceof HTMLElement)) return;
+        btn.addEventListener("click", () => setMode(btn.dataset.mode || "both"));
         btn.addEventListener("keydown", (event) => {
             if (event.key === "ArrowRight" || event.key === "ArrowLeft") {
                 event.preventDefault();
                 const dir = event.key === "ArrowRight" ? 1 : -1;
                 const next = tabButtons[(idx + dir + tabButtons.length) % tabButtons.length];
-                next.focus();
-                setMode(next.dataset.mode);
+                if (next instanceof HTMLElement) {
+                    next.focus();
+                    setMode(next.dataset.mode || "both");
+                }
             }
         });
     });
@@ -565,14 +633,14 @@ document.addEventListener("DOMContentLoaded", () => {
         fileInput.click();
     });
 
-    dropzone.addEventListener("keydown", (event) => {
+    placeholder.addEventListener("keydown", (event) => {
         if (event.key === "Enter" || event.key === " ") {
             event.preventDefault();
             fileInput.click();
         }
     });
 
-    fileInput.addEventListener("change", () => handleImageSelection(fileInput.files[0]));
+    fileInput.addEventListener("change", () => handleImageSelection(fileInput.files?.[0]));
 
     ["dragenter", "dragover"].forEach((eventName) => {
         dropzone.addEventListener(eventName, (event) => {
@@ -589,7 +657,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     dropzone.addEventListener("drop", (event) => {
-        const droppedFile = event.dataTransfer.files[0];
+        const droppedFile = event.dataTransfer?.files?.[0];
         if (!droppedFile) return;
         const transfer = new DataTransfer();
         transfer.items.add(droppedFile);
@@ -644,7 +712,7 @@ document.addEventListener("DOMContentLoaded", () => {
         try {
             const response = await fetch("/api/analyze", {
                 method: "POST",
-                headers: { "X-CSRFToken": csrfToken },
+                headers: { "X-CSRFToken": csrfToken || "" },
                 body: formData,
             });
             const data = await response.json();

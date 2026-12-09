@@ -64,7 +64,7 @@
         <article class="glass-card danger-card">
             <h3>Data Management</h3>
             <p class="hero-subtitle">Permanently delete all saved scan records for your account.</p>
-            <form action="{{ url_for('api_clear_history') }}" method="POST" onsubmit="return confirm('Permanently delete all of your scan history?');">
+            <form action="{{ url_for('api_clear_history') }}" method="POST" class="js-confirm-form" data-confirm="Permanently delete all of your scan history?">
                 <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
                 <input type="hidden" name="redirect_to" value="settings">
                 <button type="submit" class="btn-danger">Clear My Scan History</button>

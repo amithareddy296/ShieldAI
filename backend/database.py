@@ -13,7 +13,8 @@ import os
 import sqlite3
 from typing import Any
 
-DEFAULT_DB_PATH = os.path.join(os.path.dirname(os.path.abspath(__file__)), "shieldai.db")
+PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+DEFAULT_DB_PATH = os.path.join(PROJECT_ROOT, "shieldai.db")
 
 
 def _resolve_db_path(db_path: str | None = None) -> str:
@@ -23,7 +24,11 @@ def _resolve_db_path(db_path: str | None = None) -> str:
 
 def get_connection(db_path: str | None = None) -> sqlite3.Connection:
     """Open a SQLite connection with Row factory and foreign-key enforcement."""
-    conn = sqlite3.connect(_resolve_db_path(db_path))
+    resolved = _resolve_db_path(db_path)
+    parent_dir = os.path.dirname(resolved)
+    if parent_dir:
+        os.makedirs(parent_dir, exist_ok=True)
+    conn = sqlite3.connect(resolved)
     conn.row_factory = sqlite3.Row
     conn.execute("PRAGMA foreign_keys = ON;")
     return conn
@@ -99,6 +104,8 @@ def create_user(
             "SELECT id, username, email, created_at FROM users WHERE id = ?;",
             (user_id,),
         ).fetchone()
+    if row is None:
+        raise RuntimeError("Failed to retrieve newly created user record.")
     return dict(row)
 
 
@@ -217,6 +224,8 @@ def insert_scan_history(
             "SELECT * FROM scan_history WHERE id = ? AND user_id = ?;",
             (scan_id, user_id),
         ).fetchone()
+    if row is None:
+        raise RuntimeError("Failed to retrieve newly created scan record.")
     return _serialize_scan_row(row)
 
 

@@ -14,8 +14,15 @@ from io import BytesIO
 import os
 import re
 import secrets
+import sys
 from typing import Any
 from urllib.parse import urlparse
+
+BACKEND_DIR = os.path.dirname(os.path.abspath(__file__))
+PROJECT_ROOT = os.path.dirname(BACKEND_DIR)
+FRONTEND_DIR = os.path.join(PROJECT_ROOT, "frontend")
+if BACKEND_DIR not in sys.path:
+    sys.path.insert(0, BACKEND_DIR)
 
 from flask import (
     Flask,
@@ -30,6 +37,7 @@ from flask import (
     url_for,
 )
 from PIL import Image, ImageOps
+from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import RequestEntityTooLarge
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
@@ -55,7 +63,11 @@ MAX_UPLOAD_MB = 5
 MAX_UPLOAD_BYTES = MAX_UPLOAD_MB * 1024 * 1024
 EMAIL_REGEX = re.compile(r"^[^@\s]+@[^@\s]+\.[^@\s]+$")
 
-app = Flask(__name__)
+app = Flask(
+    __name__,
+    template_folder=os.path.join(FRONTEND_DIR, "templates"),
+    static_folder=os.path.join(FRONTEND_DIR, "static"),
+)
 app.config.update(
     SECRET_KEY=os.environ.get("SHIELDAI_SECRET_KEY") or secrets.token_hex(32),
     DATABASE=os.environ.get("SHIELDAI_DB_PATH") or db.DEFAULT_DB_PATH,
@@ -171,7 +183,7 @@ def _is_allowed_filename(filename: str) -> bool:
     return "." in filename and filename.rsplit(".", 1)[1].lower() in ALLOWED_EXTENSIONS
 
 
-def _validate_and_read_image(uploaded_file) -> tuple[str, bytes]:
+def _validate_and_read_image(uploaded_file: FileStorage) -> tuple[str, bytes]:
     """Validate uploaded image extension, MIME hint, and size before analysis."""
     raw_name = (uploaded_file.filename or "").strip()
     safe_name = secure_filename(raw_name)
@@ -200,7 +212,8 @@ def _build_image_preview(image_bytes: bytes) -> str | None:
     """Create a lightweight base64 PNG preview data URI for the results view."""
     try:
         with Image.open(BytesIO(image_bytes)) as img:
-            preview = ImageOps.exif_transpose(img).convert("RGB")
+            transposed = ImageOps.exif_transpose(img) or img
+            preview = transposed.convert("RGB")
             preview.thumbnail((480, 320))
             buffer = BytesIO()
             preview.save(buffer, format="PNG")
@@ -259,7 +272,7 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
 def _execute_and_save_scan(
     user_id: int,
     raw_text: str,
-    uploaded_file,
+    uploaded_file: FileStorage | None,
     scan_mode: str = "auto",
 ) -> tuple[dict[str, Any], list[dict[str, Any]], str | None, dict[str, Any]]:
     """Run requested detection pipeline(s) and save result to SQLite for `user_id`."""
@@ -725,7 +738,8 @@ def profile():
             ), 409
 
         updated_user = db.update_user_profile(g.user["id"], username, email, db_path=_db_path())
-        g.user = updated_user
+        if updated_user is not None:
+            g.user = updated_user
         flash("Your profile has been updated.", "success")
         return redirect(url_for("profile"))
 

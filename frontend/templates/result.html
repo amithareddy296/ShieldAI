@@ -59,7 +59,7 @@
             <div class="progress-track">
                 <div
                     class="progress-fill {{ 'fill-spam' if item.is_spam else 'fill-safe' }}"
-                    style="width: {{ display_score }}%;"
+                    data-width="{{ display_score }}"
                 ></div>
             </div>
         </div>
@@ -73,7 +73,7 @@
                     <strong>{{ item.spam_probability }}%</strong>
                 </div>
                 <div class="progress-track">
-                    <div class="progress-fill fill-spam" style="width: {{ item.spam_probability }}%;"></div>
+                    <div class="progress-fill fill-spam" data-width="{{ item.spam_probability }}"></div>
                 </div>
             </div>
             <div class="dist-row">
@@ -82,7 +82,7 @@
                     <strong>{{ item.ham_probability }}%</strong>
                 </div>
                 <div class="progress-track">
-                    <div class="progress-fill fill-safe" style="width: {{ item.ham_probability }}%;"></div>
+                    <div class="progress-fill fill-safe" data-width="{{ item.ham_probability }}"></div>
                 </div>
             </div>
         </div>

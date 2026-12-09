@@ -103,21 +103,21 @@
                     <span class="meta-pill">PNG · JPG · WEBP · GIF</span>
                 </div>
 
-                <div
-                    class="dropzone"
-                    id="dropzone"
-                    tabindex="0"
-                    role="button"
-                    aria-label="Upload an image file by clicking or dragging and dropping"
+                <input
+                    type="file"
+                    id="image_file"
+                    name="image_file"
+                    accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,image/png,image/jpeg,image/webp,image/gif,image/bmp"
+                    hidden
                 >
-                    <input
-                        type="file"
-                        id="image_file"
-                        name="image_file"
-                        accept=".png,.jpg,.jpeg,.webp,.gif,.bmp,image/png,image/jpeg,image/webp,image/gif,image/bmp"
-                        hidden
+                <div class="dropzone" id="dropzone">
+                    <div
+                        id="dropzone-placeholder"
+                        class="dropzone-placeholder"
+                        tabindex="0"
+                        role="button"
+                        aria-label="Upload an image file by clicking or dragging and dropping"
                     >
-                    <div id="dropzone-placeholder" class="dropzone-placeholder">
                         <div class="upload-ring" aria-hidden="true">
                             <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke-linecap="round" stroke-linejoin="round"/>
@@ -130,7 +130,11 @@
                     </div>
 
                     <div id="image-preview-box" class="image-preview-box hidden">
-                        <img id="image-preview" src="" alt="Selected upload preview">
+                        <img
+                            id="image-preview"
+                            src="data:image/gif;base64,R0lGODlhAQABAIAAAAAAAP///ywAAAAAAQABAAACAUwAOw=="
+                            alt="Selected upload preview"
+                        >
                         <div class="file-meta">
                             <span id="file-name" class="file-name"></span>
                             <button type="button" class="chip-btn chip-clear" id="clear-image-btn">Remove Image</button>
