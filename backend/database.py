@@ -1,71 +1,139 @@
 """
-SQLite Database Layer for ShieldAI - Multimodal Spam Detection.
+Database Layer for ShieldAI - Multimodal Spam Detection.
 
-Manages the `users` and `scan_history` tables using parameterized SQL queries
-and strict per-user access filtering.
+Supports both local SQLite (default: shieldai.db) and PostgreSQL when a
+DATABASE_URL / SHIELDAI_DB_PATH PostgreSQL connection string is configured.
+All SQL queries are parameterized and strictly scoped by user_id.
 """
 
 from __future__ import annotations
 
+from contextlib import contextmanager
 from datetime import datetime, timezone
 import json
 import os
 import sqlite3
-from typing import Any
+from typing import Any, Iterator
 
 PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(PROJECT_ROOT, "shieldai.db")
 
 
-def _resolve_db_path(db_path: str | None = None) -> str:
-    """Resolve the active SQLite database file path."""
-    return db_path or os.environ.get("SHIELDAI_DB_PATH") or DEFAULT_DB_PATH
+def _resolve_db_target(db_path: str | None = None) -> str:
+    """Resolve the active database path or PostgreSQL connection URL."""
+    target = (
+        db_path
+        or os.environ.get("SHIELDAI_DB_PATH")
+        or os.environ.get("DATABASE_URL")
+        or DEFAULT_DB_PATH
+    )
+    if target.startswith("postgres://"):
+        return "postgresql://" + target[len("postgres://"):]
+    return target
 
 
-def get_connection(db_path: str | None = None) -> sqlite3.Connection:
-    """Open a SQLite connection with Row factory and foreign-key enforcement."""
-    resolved = _resolve_db_path(db_path)
-    parent_dir = os.path.dirname(resolved)
-    if parent_dir:
-        os.makedirs(parent_dir, exist_ok=True)
-    conn = sqlite3.connect(resolved)
-    conn.row_factory = sqlite3.Row
-    conn.execute("PRAGMA foreign_keys = ON;")
-    return conn
+def is_postgres(db_path: str | None = None) -> bool:
+    """Return True when the configured target is a PostgreSQL connection URL."""
+    return _resolve_db_target(db_path).startswith("postgresql://")
+
+
+@contextmanager
+def get_connection(db_path: str | None = None) -> Iterator[tuple[Any, bool]]:
+    """
+    Yield a (connection, is_pg) pair and close it cleanly on exit.
+    Enforces SQLite foreign keys and PostgreSQL dict_row results.
+    """
+    target = _resolve_db_target(db_path)
+    if target.startswith("postgresql://"):
+        import psycopg
+        from psycopg.rows import dict_row
+
+        conn = psycopg.connect(target, row_factory=dict_row)
+        try:
+            yield conn, True
+        finally:
+            conn.close()
+    else:
+        parent_dir = os.path.dirname(target)
+        if parent_dir:
+            os.makedirs(parent_dir, exist_ok=True)
+        conn = sqlite3.connect(target)
+        conn.row_factory = sqlite3.Row
+        conn.execute("PRAGMA foreign_keys = ON;")
+        try:
+            yield conn, False
+        finally:
+            conn.close()
+
+
+def _exec(conn: Any, is_pg: bool, sql: str, params: tuple[Any, ...] = ()):
+    """Execute a parameterized query using `%s` on PostgreSQL or `?` on SQLite."""
+    query = sql.replace("?", "%s") if is_pg else sql
+    return conn.execute(query, params)
 
 
 def init_db(db_path: str | None = None) -> None:
     """Create the `users` and `scan_history` tables if they do not exist."""
-    with get_connection(db_path) as conn:
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS users (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                username TEXT NOT NULL,
-                email TEXT NOT NULL UNIQUE,
-                password_hash TEXT NOT NULL,
-                created_at TEXT NOT NULL
-            );
-            """
-        )
-        conn.execute(
-            """
-            CREATE TABLE IF NOT EXISTS scan_history (
-                id INTEGER PRIMARY KEY AUTOINCREMENT,
-                user_id INTEGER NOT NULL,
-                modality TEXT NOT NULL,
-                submitted_text TEXT,
-                image_filename TEXT,
-                prediction TEXT NOT NULL,
-                spam_probability REAL,
-                ham_probability REAL,
-                confidence_score REAL,
-                signals_json TEXT,
-                created_at TEXT NOT NULL,
-                FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
-            );
-            """
-        )
+    with get_connection(db_path) as (conn, is_pg):
+        if is_pg:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id SERIAL PRIMARY KEY,
+                    username TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scan_history (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+                    modality TEXT NOT NULL,
+                    submitted_text TEXT,
+                    image_filename TEXT,
+                    prediction TEXT NOT NULL,
+                    spam_probability DOUBLE PRECISION,
+                    ham_probability DOUBLE PRECISION,
+                    confidence_score DOUBLE PRECISION,
+                    signals_json TEXT,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+        else:
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS users (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    username TEXT NOT NULL,
+                    email TEXT NOT NULL UNIQUE,
+                    password_hash TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS scan_history (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER NOT NULL,
+                    modality TEXT NOT NULL,
+                    submitted_text TEXT,
+                    image_filename TEXT,
+                    prediction TEXT NOT NULL,
+                    spam_probability REAL,
+                    ham_probability REAL,
+                    confidence_score REAL,
+                    signals_json TEXT,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+                );
+                """
+            )
         conn.execute(
             "CREATE INDEX IF NOT EXISTS idx_scan_history_user_id ON scan_history (user_id, id DESC);"
         )
@@ -90,17 +158,36 @@ def create_user(
     """Insert a new user record and return the created user dictionary."""
     normalized_email = email.strip().lower()
     created_at = _utc_timestamp()
-    with get_connection(db_path) as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO users (username, email, password_hash, created_at)
-            VALUES (?, ?, ?, ?);
-            """,
-            (username.strip(), normalized_email, password_hash, created_at),
-        )
+    with get_connection(db_path) as (conn, is_pg):
+        if is_pg:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO users (username, email, password_hash, created_at)
+                VALUES (?, ?, ?, ?)
+                RETURNING id;
+                """,
+                (username.strip(), normalized_email, password_hash, created_at),
+            )
+            created_row = cur.fetchone()
+            user_id = created_row["id"] if created_row else None
+        else:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO users (username, email, password_hash, created_at)
+                VALUES (?, ?, ?, ?);
+                """,
+                (username.strip(), normalized_email, password_hash, created_at),
+            )
+            user_id = cur.lastrowid
         conn.commit()
-        user_id = cursor.lastrowid
-        row = conn.execute(
+
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT id, username, email, created_at FROM users WHERE id = ?;",
             (user_id,),
         ).fetchone()
@@ -112,18 +199,35 @@ def create_user(
 def get_user_by_email(email: str, db_path: str | None = None) -> dict[str, Any] | None:
     """Fetch a user record (including password_hash for verification) by email."""
     normalized_email = email.strip().lower()
-    with get_connection(db_path) as conn:
-        row = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT id, username, email, password_hash, created_at FROM users WHERE email = ?;",
             (normalized_email,),
         ).fetchone()
     return dict(row) if row else None
 
 
+def get_users_by_username(username: str, db_path: str | None = None) -> list[dict[str, Any]]:
+    """Fetch user records matching username case-insensitively for login convenience."""
+    cleaned = username.strip()
+    with get_connection(db_path) as (conn, is_pg):
+        rows = _exec(
+            conn,
+            is_pg,
+            "SELECT id, username, email, password_hash, created_at FROM users WHERE LOWER(username) = LOWER(?);",
+            (cleaned,),
+        ).fetchall()
+    return [dict(r) for r in rows]
+
+
 def get_user_by_id(user_id: int, db_path: str | None = None) -> dict[str, Any] | None:
     """Fetch public user profile fields by user ID (excludes password_hash)."""
-    with get_connection(db_path) as conn:
-        row = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT id, username, email, created_at FROM users WHERE id = ?;",
             (user_id,),
         ).fetchone()
@@ -132,8 +236,10 @@ def get_user_by_id(user_id: int, db_path: str | None = None) -> dict[str, Any] |
 
 def get_user_with_hash_by_id(user_id: int, db_path: str | None = None) -> dict[str, Any] | None:
     """Fetch user record including password_hash for password change verification."""
-    with get_connection(db_path) as conn:
-        row = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT id, username, email, password_hash, created_at FROM users WHERE id = ?;",
             (user_id,),
         ).fetchone()
@@ -148,8 +254,10 @@ def update_user_profile(
 ) -> dict[str, Any] | None:
     """Update username and email for an existing user."""
     normalized_email = email.strip().lower()
-    with get_connection(db_path) as conn:
-        conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        _exec(
+            conn,
+            is_pg,
             """
             UPDATE users
             SET username = ?, email = ?
@@ -167,8 +275,10 @@ def update_user_password(
     db_path: str | None = None,
 ) -> None:
     """Update the hashed password for a user."""
-    with get_connection(db_path) as conn:
-        conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        _exec(
+            conn,
+            is_pg,
             "UPDATE users SET password_hash = ? WHERE id = ?;",
             (password_hash, user_id),
         )
@@ -195,32 +305,56 @@ def insert_scan_history(
     created_at = _utc_timestamp()
     signals_json = json.dumps(signals)
 
-    with get_connection(db_path) as conn:
-        cursor = conn.execute(
-            """
-            INSERT INTO scan_history (
-                user_id, modality, submitted_text, image_filename,
-                prediction, spam_probability, ham_probability,
-                confidence_score, signals_json, created_at
-            )
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
-            """,
-            (
-                user_id,
-                modality,
-                submitted_text,
-                image_filename,
-                prediction,
-                spam_probability,
-                ham_probability,
-                confidence_score,
-                signals_json,
-                created_at,
-            ),
+    with get_connection(db_path) as (conn, is_pg):
+        params = (
+            user_id,
+            modality,
+            submitted_text,
+            image_filename,
+            prediction,
+            spam_probability,
+            ham_probability,
+            confidence_score,
+            signals_json,
+            created_at,
         )
+        if is_pg:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO scan_history (
+                    user_id, modality, submitted_text, image_filename,
+                    prediction, spam_probability, ham_probability,
+                    confidence_score, signals_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                RETURNING id;
+                """,
+                params,
+            )
+            created_row = cur.fetchone()
+            scan_id = created_row["id"] if created_row else None
+        else:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO scan_history (
+                    user_id, modality, submitted_text, image_filename,
+                    prediction, spam_probability, ham_probability,
+                    confidence_score, signals_json, created_at
+                )
+                VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?);
+                """,
+                params,
+            )
+            scan_id = cur.lastrowid
         conn.commit()
-        scan_id = cursor.lastrowid
-        row = conn.execute(
+
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT * FROM scan_history WHERE id = ? AND user_id = ?;",
             (scan_id, user_id),
         ).fetchone()
@@ -229,8 +363,8 @@ def insert_scan_history(
     return _serialize_scan_row(row)
 
 
-def _serialize_scan_row(row: sqlite3.Row) -> dict[str, Any]:
-    """Convert a SQLite scan_history Row into a template/JSON-friendly dict."""
+def _serialize_scan_row(row: Any) -> dict[str, Any]:
+    """Convert a database scan_history row into a template/JSON-friendly dict."""
     data = dict(row)
     try:
         data["signals"] = json.loads(data.get("signals_json") or "[]")
@@ -274,7 +408,7 @@ def get_user_scan_history(
     cleaned_search = search_query.strip()
     if cleaned_search:
         like_term = f"%{cleaned_search}%"
-        clauses.append("(COALESCE(submitted_text, '') LIKE ? OR COALESCE(image_filename, '') LIKE ?)")
+        clauses.append("(LOWER(COALESCE(submitted_text, '')) LIKE LOWER(?) OR LOWER(COALESCE(image_filename, '')) LIKE LOWER(?))")
         params.extend([like_term, like_term])
 
     sql = f"SELECT * FROM scan_history WHERE {' AND '.join(clauses)} ORDER BY id DESC"
@@ -283,8 +417,8 @@ def get_user_scan_history(
         params.append(limit)
     sql += ";"
 
-    with get_connection(db_path) as conn:
-        rows = conn.execute(sql, tuple(params)).fetchall()
+    with get_connection(db_path) as (conn, is_pg):
+        rows = _exec(conn, is_pg, sql, tuple(params)).fetchall()
     return [_serialize_scan_row(row) for row in rows]
 
 
@@ -294,8 +428,10 @@ def get_scan_by_id_for_user(
     db_path: str | None = None,
 ) -> dict[str, Any] | None:
     """Fetch a single scan record only if it belongs to `user_id`."""
-    with get_connection(db_path) as conn:
-        row = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        row = _exec(
+            conn,
+            is_pg,
             "SELECT * FROM scan_history WHERE id = ? AND user_id = ?;",
             (scan_id, user_id),
         ).fetchone()
@@ -308,30 +444,36 @@ def delete_scan_for_user(
     db_path: str | None = None,
 ) -> bool:
     """Delete a single scan record owned by `user_id`."""
-    with get_connection(db_path) as conn:
-        cursor = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        cur = _exec(
+            conn,
+            is_pg,
             "DELETE FROM scan_history WHERE id = ? AND user_id = ?;",
             (scan_id, user_id),
         )
         conn.commit()
-    return cursor.rowcount > 0
+    return cur.rowcount > 0
 
 
 def clear_user_scan_history(user_id: int, db_path: str | None = None) -> int:
     """Delete all scan history rows belonging to `user_id`."""
-    with get_connection(db_path) as conn:
-        cursor = conn.execute(
+    with get_connection(db_path) as (conn, is_pg):
+        cur = _exec(
+            conn,
+            is_pg,
             "DELETE FROM scan_history WHERE user_id = ?;",
             (user_id,),
         )
         conn.commit()
-    return cursor.rowcount
+    return cur.rowcount
 
 
 def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[str, Any]:
-    """Compute real analytics and chart data from SQLite for `user_id`."""
-    with get_connection(db_path) as conn:
-        agg = conn.execute(
+    """Compute real analytics and chart data from the active database for `user_id`."""
+    with get_connection(db_path) as (conn, is_pg):
+        agg = _exec(
+            conn,
+            is_pg,
             """
             SELECT
                 COUNT(*) AS total_scans,
@@ -347,7 +489,9 @@ def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[s
             (user_id,),
         ).fetchone()
 
-        recent_rows = conn.execute(
+        recent_rows = _exec(
+            conn,
+            is_pg,
             """
             SELECT * FROM scan_history
             WHERE user_id = ?

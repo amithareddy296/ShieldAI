@@ -70,7 +70,7 @@ app = Flask(
 )
 app.config.update(
     SECRET_KEY=os.environ.get("SHIELDAI_SECRET_KEY") or secrets.token_hex(32),
-    DATABASE=os.environ.get("SHIELDAI_DB_PATH") or db.DEFAULT_DB_PATH,
+    DATABASE=os.environ.get("SHIELDAI_DB_PATH") or os.environ.get("DATABASE_URL") or db.DEFAULT_DB_PATH,
     MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
     SESSION_COOKIE_HTTPONLY=True,
     SESSION_COOKIE_SAMESITE="Lax",
@@ -433,23 +433,43 @@ def login():
     email = ""
 
     if request.method == "POST":
-        email = (request.form.get("email") or "").strip().lower()
+        identifier = (request.form.get("email") or "").strip()
+        email = identifier.lower()
         password = request.form.get("password") or ""
 
-        if not _validate_email(email) or not password:
+        if not identifier or not password:
             return render_template(
                 "login.html",
-                error="Please enter a valid email address and password.",
-                email=email,
+                error="Please enter your email address or username and password.",
+                email=identifier,
                 next_url=next_url,
             ), 400
 
-        user = db.get_user_by_email(email, db_path=_db_path())
+        if "@" in identifier:
+            if not _validate_email(email):
+                return render_template(
+                    "login.html",
+                    error="Please enter a valid email address and password.",
+                    email=identifier,
+                    next_url=next_url,
+                ), 400
+            user = db.get_user_by_email(email, db_path=_db_path())
+        else:
+            matches = db.get_users_by_username(identifier, db_path=_db_path())
+            if len(matches) > 1:
+                return render_template(
+                    "login.html",
+                    error="Multiple accounts share that username. Please sign in using your email address.",
+                    email=identifier,
+                    next_url=next_url,
+                ), 400
+            user = matches[0] if len(matches) == 1 else None
+
         if user is None or not check_password_hash(user["password_hash"], password):
             return render_template(
                 "login.html",
-                error="Invalid email or password. Please try again.",
-                email=email,
+                error="Invalid email/username or password. Please try again.",
+                email=identifier,
                 next_url=next_url,
             ), 401
 

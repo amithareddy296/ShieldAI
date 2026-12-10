@@ -20,14 +20,14 @@
             <input type="hidden" name="next" value="{{ next_url or '' }}">
 
             <div class="form-group">
-                <label for="email">Email Address</label>
+                <label for="email">Email Address or Username</label>
                 <input
-                    type="email"
+                    type="text"
                     id="email"
                     name="email"
                     value="{{ email or '' }}"
-                    autocomplete="email"
-                    placeholder="you@example.com"
+                    autocomplete="username"
+                    placeholder="you@example.com or username"
                     required
                 >
             </div>
