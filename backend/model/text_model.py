@@ -1,9 +1,9 @@
 """
 Text Spam Detection Module for ShieldAI.
 
-Uses a lightweight scikit-learn Machine Learning pipeline
-(TF-IDF Vectorizer + Multinomial Naive Bayes) trained on a small
-built-in starter dataset of labeled Spam and Not Spam messages.
+Uses a scikit-learn Machine Learning pipeline combining word and character
+n-gram TF-IDF features with Multinomial Naive Bayes, trained at startup on
+a curated built-in starter dataset of labeled Spam and Not Spam messages.
 """
 
 from __future__ import annotations
@@ -13,11 +13,11 @@ from typing import Any
 
 from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
-from sklearn.pipeline import Pipeline
+from sklearn.pipeline import FeatureUnion, Pipeline
 
-# Small built-in starter dataset (label: 1 = Spam, 0 = Not Spam).
+# Built-in starter dataset (label: 1 = Spam, 0 = Not Spam).
 # For higher real-world accuracy, replace or expand this with a larger
-# public dataset such as the UCI SMS Spam Collection.
+# public corpus such as the UCI SMS Spam Collection.
 STARTER_DATASET: list[tuple[str, int]] = [
     # --- Spam examples (1) ---
     ("Congratulations! You have won a $1,000 Walmart gift card. Click http://bit.ly/claim-now to claim!", 1),
@@ -45,6 +45,13 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Security Warning: Your Apple ID was locked. Confirm your credit card to unlock immediately.", 1),
     ("You won the international email lottery! Send your full name and address to release $500,000.", 1),
     ("Cheap prescription meds online without a prescription! Fast discreet shipping worldwide.", 1),
+    ("Congratulations! You won 50,000 rupees cash prize. Click this link and share bank details now.", 1),
+    ("Verify your KYC urgently or your UPI wallet will be blocked within 2 hours: http://kyc-update.xyz", 1),
+    ("Get rich quick! Invest $100 today and get guaranteed 10x returns tomorrow!", 1),
+    ("Free recharge offer! Win 1 year unlimited data by forwarding this message and clicking below.", 1),
+    ("Your Amazon order #9981 is on hold due to invalid card. Update CVV and PIN immediately.", 1),
+    ("Urgent job offer! Earn Rs 5000 daily liking YouTube videos from home. Join Telegram link now.", 1),
+    ("Claim free voucher worth $200! Limited time deal expires tonight. Tap http://deal-claim.top", 1),
 
     # --- Not Spam / Ham examples (0) ---
     ("Hey, are we still meeting for coffee at 4 PM today?", 0),
@@ -72,26 +79,39 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("I uploaded the photos from the graduation ceremony to our shared family folder.", 0),
     ("Please submit your lab report by Monday at 5 PM through the student portal.", 0),
     ("Sounds great, see you at the gym at 7!", 0),
+    ("Hello! How are you doing today?", 0),
+    ("Hi there, hope your week is going well.", 0),
+    ("Okay, got it. Thanks for letting me know!", 0),
+    ("Good evening, are you free for a quick call later?", 0),
+    ("Sure, I will send the document in ten minutes.", 0),
+    ("No problem at all, see you tomorrow morning in class.", 0),
+    ("Welcome to ShieldAI, let's test a normal conversation message.", 0),
 ]
 
 SUSPICIOUS_KEYWORDS = (
-    "win", "winner", "won", "free", "urgent", "immediately", "claim", "prize",
-    "gift card", "lottery", "otp", "password", "verify", "suspended", "limited",
-    "bitcoin", "crypto", "guaranteed", "bonus", "click here", "act now", "100% free",
+    "win", "winner", "won", "free", "urgent", "urgently", "immediately", "claim",
+    "prize", "gift card", "lottery", "otp", "password", "verify", "suspended",
+    "limited", "bitcoin", "crypto", "guaranteed", "bonus", "click here", "act now",
+    "kyc", "cvv", "pin", "voucher", "recharge", "blocked",
 )
 
 URL_PATTERN = re.compile(r"(https?://\S+|www\.\S+|\b\S+\.(xyz|top|info|club|tk|bit\.ly)\b)", re.IGNORECASE)
-MONEY_PATTERN = re.compile(r"(\$\s?\d+|\b\d+\s?(usd|dollars|rs|inr|eur)\b|% off)", re.IGNORECASE)
+MONEY_PATTERN = re.compile(r"(\$\s?\d+|\b\d[\d,]*\s?(usd|dollars|rs|inr|rupees|eur)\b|% off)", re.IGNORECASE)
 
 
 def _train_starter_model() -> Pipeline:
-    """Train the TF-IDF + Multinomial Naive Bayes pipeline on the starter dataset."""
+    """Train a word + character n-gram TF-IDF + Multinomial Naive Bayes pipeline."""
     texts = [text for text, _ in STARTER_DATASET]
     labels = [label for _, label in STARTER_DATASET]
 
+    features = FeatureUnion([
+        ("word_tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True)),
+        ("char_tfidf", TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True)),
+    ])
+
     pipeline = Pipeline([
-        ("tfidf", TfidfVectorizer(lowercase=True, stop_words="english", ngram_range=(1, 2))),
-        ("classifier", MultinomialNB(alpha=0.5)),
+        ("features", features),
+        ("classifier", MultinomialNB(alpha=0.35)),
     ])
     pipeline.fit(texts, labels)
     return pipeline
@@ -105,15 +125,15 @@ def get_text_model_info() -> dict[str, Any]:
     spam_count = sum(1 for _, label in STARTER_DATASET if label == 1)
     ham_count = sum(1 for _, label in STARTER_DATASET if label == 0)
     return {
-        "name": "TF-IDF + Multinomial Naive Bayes",
+        "name": "Word + Char TF-IDF + Multinomial Naive Bayes",
         "is_trained_ml": True,
         "dataset_size": len(STARTER_DATASET),
         "spam_samples": spam_count,
         "ham_samples": ham_count,
         "note": (
-            f"Trained at startup on a small built-in starter dataset of {len(STARTER_DATASET)} "
+            f"Trained at startup on a built-in starter dataset of {len(STARTER_DATASET)} "
             f"labeled messages ({spam_count} spam, {ham_count} not spam). "
-            "Accuracy will improve significantly when retrained on a larger dataset."
+            "Accuracy will improve significantly when retrained on a larger corpus."
         ),
     }
 
@@ -173,7 +193,8 @@ def analyze_text(text: str) -> dict[str, Any]:
     ham_prob = float(probabilities[0]) * 100.0
     spam_prob = float(probabilities[1]) * 100.0
 
-    is_spam = spam_prob >= 50.0
+    # Strict > 50.0 avoids flagging neutral 50/50 ties as Spam
+    is_spam = spam_prob > 50.0
     label = "Spam" if is_spam else "Not Spam"
     confidence = round(spam_prob if is_spam else ham_prob, 1)
 
@@ -186,6 +207,6 @@ def analyze_text(text: str) -> dict[str, Any]:
         "spam_probability": round(spam_prob, 1),
         "ham_probability": round(ham_prob, 1),
         "signals": _extract_text_signals(cleaned),
-        "method": "Trained Starter ML Model (TF-IDF + Multinomial Naive Bayes)",
+        "method": "Trained Starter ML Model (Word+Char TF-IDF + Multinomial Naive Bayes)",
         "model_note": get_text_model_info()["note"],
     }

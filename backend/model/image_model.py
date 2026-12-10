@@ -116,45 +116,46 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
 
     aspect_ratio = max(width / height, height / width)
 
-    # Build transparent heuristic risk score (0 to 100)
-    risk_score = 10.0
+    # Continuous weighted heuristic risk score (0.0 to 95.0)
+    edge_component = min(metrics["edge_density"] / 0.22, 1.0) * 32.0
+    binary_component = max(metrics["binary_ratio"] - 0.20, 0.0) / 0.80 * 26.0
+    warm_component = min(metrics["warm_urgent_ratio"] / 0.30, 1.0) * 22.0
+    sat_component = min(metrics["high_sat_ratio"] / 0.60, 1.0) * 16.0
+    aspect_component = 14.0 if aspect_ratio >= 2.8 else (6.0 if aspect_ratio >= 2.1 else 0.0)
+
+    risk_score = 5.0 + edge_component + binary_component + warm_component + sat_component + aspect_component
+    risk_score = round(min(max(risk_score, 5.0), 95.0), 1)
+
     signals: list[str] = []
 
     if metrics["edge_density"] > 0.14:
-        risk_score += 30.0
         signals.append(
             f"High sharp-edge / text-like graphic density ({metrics['edge_density']:.0%}), "
             "common in promotional flyers and phishing screenshots"
         )
     elif metrics["edge_density"] > 0.08:
-        risk_score += 15.0
-        signals.append("Moderate text/graphic contrast edges detected")
+        signals.append(f"Moderate text/graphic contrast edges detected ({metrics['edge_density']:.0%})")
 
     if metrics["binary_ratio"] > 0.72:
-        risk_score += 25.0
         signals.append(
             f"Strong black-and-white contrast dominance ({metrics['binary_ratio']:.0%}), "
             "typical of QR-code scams or synthetic text banners"
         )
 
     if metrics["warm_urgent_ratio"] > 0.12:
-        risk_score += 20.0
         signals.append(
             f"High concentration of bright red/orange/yellow urgency colors ({metrics['warm_urgent_ratio']:.0%})"
         )
 
     if metrics["high_sat_ratio"] > 0.35:
-        risk_score += 15.0
         signals.append(
             f"Heavily saturated graphic palette ({metrics['high_sat_ratio']:.0%}), "
             "typical of clickbait or ad banners"
         )
 
     if aspect_ratio >= 2.8:
-        risk_score += 15.0
         signals.append(f"Unusual banner-like aspect ratio ({width}x{height}px)")
 
-    risk_score = round(min(risk_score, 95.0), 1)
     is_spam = risk_score >= 55.0
     label = "Spam" if is_spam else "Not Spam"
 
