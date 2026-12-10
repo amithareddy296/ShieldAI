@@ -86,6 +86,18 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Sure, I will send the document in ten minutes.", 0),
     ("No problem at all, see you tomorrow morning in class.", 0),
     ("Welcome to ShieldAI, let's test a normal conversation message.", 0),
+    ("Whatsup bro, how is everything going today?", 0),
+    ("Hey what's up, are you free for lunch later?", 0),
+    ("Check WhatsApp, I sent you the class notes and photos.", 0),
+    ("I am busy right now, I will call you back in an hour.", 0),
+    ("Ok bye, talk to you tonight!", 0),
+    ("Where are you right now? We are waiting near the college gate.", 0),
+    ("Please send the PDF file on WhatsApp when you get home.", 0),
+    ("Can you check if the assignment submission portal is open?", 0),
+    ("I am on my way now, reaching in 10 minutes.", 0),
+    ("Thanks a lot for helping me out with the project today!", 0),
+    ("Hey, did you see the cricket match highlights? What a game!", 0),
+    ("Just reached home safely, will text you after dinner.", 0),
 ]
 
 SUSPICIOUS_KEYWORDS = (
@@ -111,7 +123,7 @@ def _train_starter_model() -> Pipeline:
 
     pipeline = Pipeline([
         ("features", features),
-        ("classifier", MultinomialNB(alpha=0.35)),
+        ("classifier", MultinomialNB(alpha=0.25)),
     ])
     pipeline.fit(texts, labels)
     return pipeline

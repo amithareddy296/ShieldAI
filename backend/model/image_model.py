@@ -116,44 +116,51 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
 
     aspect_ratio = max(width / height, height / width)
 
-    # Continuous weighted heuristic risk score (0.0 to 95.0)
-    edge_component = min(metrics["edge_density"] / 0.22, 1.0) * 32.0
-    binary_component = max(metrics["binary_ratio"] - 0.20, 0.0) / 0.80 * 26.0
-    warm_component = min(metrics["warm_urgent_ratio"] / 0.30, 1.0) * 22.0
-    sat_component = min(metrics["high_sat_ratio"] / 0.60, 1.0) * 16.0
-    aspect_component = 14.0 if aspect_ratio >= 2.8 else (6.0 if aspect_ratio >= 2.1 else 0.0)
+    # Continuous weighted heuristic risk score (0.0 to 95.0).
+    # Note: Normal phone/WhatsApp screenshots have clean white/dark backgrounds
+    # and moderate text edges, so they should stay well below the Spam threshold
+    # unless paired with promotional urgency colors, extreme QR density, or banner shapes.
+    edge_component = min(metrics["edge_density"] / 0.25, 1.0) * 20.0
+    binary_component = max(metrics["binary_ratio"] - 0.35, 0.0) / 0.65 * 14.0
+    warm_component = min(metrics["warm_urgent_ratio"] / 0.25, 1.0) * 30.0
+    sat_component = min(metrics["high_sat_ratio"] / 0.50, 1.0) * 24.0
+    aspect_component = 16.0 if aspect_ratio >= 3.0 else 0.0
 
-    risk_score = 5.0 + edge_component + binary_component + warm_component + sat_component + aspect_component
-    risk_score = round(min(max(risk_score, 5.0), 95.0), 1)
+    # Extra risk when sharp text edges co-occur with bright promo/urgency colors or QR density
+    promo_combo = 14.0 if (metrics["edge_density"] > 0.10 and (metrics["warm_urgent_ratio"] > 0.08 or metrics["high_sat_ratio"] > 0.28)) else 0.0
+    qr_combo = 22.0 if (metrics["edge_density"] > 0.24 and metrics["binary_ratio"] > 0.80) else 0.0
+
+    risk_score = 4.0 + edge_component + binary_component + warm_component + sat_component + aspect_component + promo_combo + qr_combo
+    risk_score = round(min(max(risk_score, 4.0), 95.0), 1)
 
     signals: list[str] = []
 
     if metrics["edge_density"] > 0.14:
         signals.append(
             f"High sharp-edge / text-like graphic density ({metrics['edge_density']:.0%}), "
-            "common in promotional flyers and phishing screenshots"
+            "seen in dense text overlays, screenshots, or flyers"
         )
     elif metrics["edge_density"] > 0.08:
         signals.append(f"Moderate text/graphic contrast edges detected ({metrics['edge_density']:.0%})")
 
     if metrics["binary_ratio"] > 0.72:
         signals.append(
-            f"Strong black-and-white contrast dominance ({metrics['binary_ratio']:.0%}), "
-            "typical of QR-code scams or synthetic text banners"
+            f"Strong light/dark contrast dominance ({metrics['binary_ratio']:.0%}), "
+            "common in screenshots, documents, or QR banners"
         )
 
-    if metrics["warm_urgent_ratio"] > 0.12:
+    if metrics["warm_urgent_ratio"] > 0.10:
         signals.append(
             f"High concentration of bright red/orange/yellow urgency colors ({metrics['warm_urgent_ratio']:.0%})"
         )
 
-    if metrics["high_sat_ratio"] > 0.35:
+    if metrics["high_sat_ratio"] > 0.30:
         signals.append(
             f"Heavily saturated graphic palette ({metrics['high_sat_ratio']:.0%}), "
-            "typical of clickbait or ad banners"
+            "typical of clickbait or promotional ad banners"
         )
 
-    if aspect_ratio >= 2.8:
+    if aspect_ratio >= 3.0:
         signals.append(f"Unusual banner-like aspect ratio ({width}x{height}px)")
 
     is_spam = risk_score >= 55.0
