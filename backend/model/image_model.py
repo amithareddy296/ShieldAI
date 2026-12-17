@@ -118,16 +118,23 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
 
     # Continuous weighted heuristic risk score (0.0 to 95.0).
     # Note: Normal phone/WhatsApp screenshots have clean white/dark backgrounds
-    # and moderate text edges, so they should stay well below the Spam threshold
+    # and moderate text edges, so they stay well below the Spam threshold
     # unless paired with promotional urgency colors, extreme QR density, or banner shapes.
     edge_component = min(metrics["edge_density"] / 0.25, 1.0) * 20.0
     binary_component = max(metrics["binary_ratio"] - 0.35, 0.0) / 0.65 * 14.0
-    warm_component = min(metrics["warm_urgent_ratio"] / 0.25, 1.0) * 30.0
-    sat_component = min(metrics["high_sat_ratio"] / 0.50, 1.0) * 24.0
+    warm_component = min(metrics["warm_urgent_ratio"] / 0.16, 1.0) * 34.0
+    sat_component = min(metrics["high_sat_ratio"] / 0.35, 1.0) * 24.0
     aspect_component = 16.0 if aspect_ratio >= 3.0 else 0.0
 
-    # Extra risk when sharp text edges co-occur with bright promo/urgency colors or QR density
-    promo_combo = 14.0 if (metrics["edge_density"] > 0.10 and (metrics["warm_urgent_ratio"] > 0.08 or metrics["high_sat_ratio"] > 0.28)) else 0.0
+    # Extra risk when text/graphic edges co-occur with bright promo/urgency colors or QR density
+    promo_combo = (
+        16.0
+        if (
+            metrics["edge_density"] >= 0.04
+            and (metrics["warm_urgent_ratio"] >= 0.08 or metrics["high_sat_ratio"] >= 0.24)
+        )
+        else 0.0
+    )
     qr_combo = 22.0 if (metrics["edge_density"] > 0.24 and metrics["binary_ratio"] > 0.80) else 0.0
 
     risk_score = 4.0 + edge_component + binary_component + warm_component + sat_component + aspect_component + promo_combo + qr_combo
@@ -140,8 +147,8 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
             f"High sharp-edge / text-like graphic density ({metrics['edge_density']:.0%}), "
             "seen in dense text overlays, screenshots, or flyers"
         )
-    elif metrics["edge_density"] > 0.08:
-        signals.append(f"Moderate text/graphic contrast edges detected ({metrics['edge_density']:.0%})")
+    elif metrics["edge_density"] >= 0.04:
+        signals.append(f"Text/graphic contrast edges detected ({metrics['edge_density']:.0%})")
 
     if metrics["binary_ratio"] > 0.72:
         signals.append(
@@ -149,16 +156,19 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
             "common in screenshots, documents, or QR banners"
         )
 
-    if metrics["warm_urgent_ratio"] > 0.10:
+    if metrics["warm_urgent_ratio"] >= 0.08:
         signals.append(
             f"High concentration of bright red/orange/yellow urgency colors ({metrics['warm_urgent_ratio']:.0%})"
         )
 
-    if metrics["high_sat_ratio"] > 0.30:
+    if metrics["high_sat_ratio"] >= 0.22:
         signals.append(
             f"Heavily saturated graphic palette ({metrics['high_sat_ratio']:.0%}), "
             "typical of clickbait or promotional ad banners"
         )
+
+    if promo_combo > 0:
+        signals.append("Combined promotional color palette and graphic/text layout typical of alert or ad banners")
 
     if aspect_ratio >= 3.0:
         signals.append(f"Unusual banner-like aspect ratio ({width}x{height}px)")
