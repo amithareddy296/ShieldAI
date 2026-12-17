@@ -15,9 +15,12 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, Pipeline
 
+SPAM_PROBABILITY_THRESHOLD = 60.0
+
 # Built-in starter dataset (label: 1 = Spam, 0 = Not Spam).
-# For higher real-world accuracy, replace or expand this with a larger
-# public corpus such as the UCI SMS Spam Collection.
+# Includes spam examples alongside everyday greetings, casual texts,
+# legitimate bank/OTP/delivery alerts, and work/school messages to avoid
+# false positives on common real-world vocabulary.
 STARTER_DATASET: list[tuple[str, int]] = [
     # --- Spam examples (1) ---
     ("Congratulations! You have won a $1,000 Walmart gift card. Click http://bit.ly/claim-now to claim!", 1),
@@ -52,32 +55,24 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Your Amazon order #9981 is on hold due to invalid card. Update CVV and PIN immediately.", 1),
     ("Urgent job offer! Earn Rs 5000 daily liking YouTube videos from home. Join Telegram link now.", 1),
     ("Claim free voucher worth $200! Limited time deal expires tonight. Tap http://deal-claim.top", 1),
+    ("URGENT: Your parcel is held at customs. Click http://customs-release-fee.top to pay $3.50 now.", 1),
+    ("Congratulations! Selected for remote part-time job paying $400/day. Message HR on Telegram @fastjob_vip.", 1),
+    ("Warning! Your Microsoft Windows license expired. Call 1-888-555-0144 immediately for tech support.", 1),
+    ("Airdrop Alert: Claim 5,000 FREE tokens now by connecting your wallet at http://airdrop-claim.xyz", 1),
+    ("Final Reminder: Overdue invoice #9941 for $849. Open attachment or pay immediately to avoid legal action.", 1),
 
     # --- Not Spam / Ham examples (0) ---
+    # Casual & Greetings
     ("Hey, are we still meeting for coffee at 4 PM today?", 0),
-    ("Please find the attached quarterly project report for tomorrow's team review.", 0),
     ("Happy birthday! Wishing you a wonderful year ahead filled with health and happiness.", 0),
     ("Mom asked if you can pick up milk and bread on your way home.", 0),
-    ("The Flask server is running locally on port 5000. Let me know once you test the form.", 0),
-    ("Your dentist appointment with Dr. Patel is scheduled for Thursday at 10:30 AM.", 0),
-    ("Thanks for sending over the lecture notes! That helped a lot with the assignment.", 0),
-    ("Can you review my pull request when you have a few minutes this afternoon?", 0),
-    ("Flight AI-204 departs from Terminal 2 at 6:45 PM. Please arrive two hours early.", 0),
-    ("I will be 10 minutes late because of traffic near Main Street.", 0),
-    ("Reminder: Our weekly standup meeting starts in 15 minutes in Conference Room B.", 0),
+    ("Just checking in to see if you arrived home safely.", 0),
     ("Did you watch the match last night? What a comeback in the final quarter!", 0),
-    ("Your library book 'Python Crash Course' is due back this Friday.", 0),
     ("Let's plan dinner this weekend with Sarah and Omar if everyone is free.", 0),
     ("Hi, could you share the recipe for the pasta you made yesterday?", 0),
     ("The weather forecast says it might rain tomorrow morning, so bring an umbrella.", 0),
-    ("Just checking in to see if you arrived home safely.", 0),
-    ("Our Python study group meets every Wednesday evening in the main campus hall.", 0),
-    ("I pushed the bug fix to the repository and all unit tests are passing now.", 0),
-    ("Thank you for your order at BookWorld. Your receipt is #BW-4821.", 0),
-    ("Good morning! Don't forget we have a science presentation first period.", 0),
     ("Can you call me back when you're out of your meeting?", 0),
     ("I uploaded the photos from the graduation ceremony to our shared family folder.", 0),
-    ("Please submit your lab report by Monday at 5 PM through the student portal.", 0),
     ("Sounds great, see you at the gym at 7!", 0),
     ("Hello! How are you doing today?", 0),
     ("Hi there, hope your week is going well.", 0),
@@ -98,6 +93,71 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Thanks a lot for helping me out with the project today!", 0),
     ("Hey, did you see the cricket match highlights? What a game!", 0),
     ("Just reached home safely, will text you after dinner.", 0),
+    ("I will be 10 minutes late because of traffic near Main Street.", 0),
+    ("Hi, how are you doing today?", 0),
+    ("Hello! Good morning, hope you have a great day.", 0),
+    ("Good night! Talk to you tomorrow.", 0),
+    ("Hey, what's up? Are you free this evening?", 0),
+    ("Thanks a lot for your help, I really appreciate it!", 0),
+    ("Okay, sounds good. See you soon!", 0),
+    ("Yes, I will be there in 15 minutes.", 0),
+    ("No problem at all, let me know when you are ready.", 0),
+    ("Sorry I missed your call, I was in a meeting. I will call you back shortly.", 0),
+    ("How was your weekend? Let's catch up sometime this week.", 0),
+    ("Happy anniversary! Wishing you both lots of happiness.", 0),
+    ("Are you free for lunch at the cafeteria around 1 PM?", 0),
+
+    # Legitimate OTP, Bank & Security Alerts
+    ("Your one-time verification code (OTP) is 482910. Do not share this code with anyone.", 0),
+    ("Use 739204 as your login verification code. It expires in 10 minutes.", 0),
+    ("Security notice: New sign-in to your account from Chrome on Windows. If this was you, no action is needed.", 0),
+    ("Your monthly bank statement for checking account ending in 4512 is ready in the official app.", 0),
+    ("Payment confirmation: $42.50 paid to City Water Utility. Reference #CW-9921.", 0),
+    ("Your debit card ending in 7834 was used for $18.50 at FreshMart Grocery.", 0),
+    ("Your account password was changed successfully. Contact official support if you did not make this change.", 0),
+    ("Two-factor authentication has been enabled on your account.", 0),
+    ("Your monthly phone bill of $35.00 is scheduled for auto-pay on the 15th.", 0),
+    ("Please confirm your email address in your profile settings to finish setting up your account.", 0),
+    ("Direct deposit of $1,850.00 from Acme Payroll has been credited to your account.", 0),
+    ("Your credit card statement is available online. Minimum payment is due on the 25th.", 0),
+
+    # Legitimate Order, Shipping & Delivery Updates
+    ("Thank you for your order at BookWorld. Your receipt is #BW-4821.", 0),
+    ("Flight AI-204 departs from Terminal 2 at 6:45 PM. Please arrive two hours early.", 0),
+    ("Your dentist appointment with Dr. Patel is scheduled for Thursday at 10:30 AM.", 0),
+    ("Your order #AMZ-73910 has shipped and is expected to arrive on Thursday.", 0),
+    ("Delivery update: Your package was left at the front door at 3:20 PM.", 0),
+    ("Thank you for your purchase at TechStore. Your digital invoice is attached.", 0),
+    ("Your food delivery from Spice Garden is on the way and will arrive in 20 minutes.", 0),
+    ("Your grocery order is ready for pickup at Counter 3.", 0),
+    ("Tracking update: Your parcel arrived at the local distribution center.", 0),
+    ("Your hotel reservation at Lakeview Inn for May 12 is confirmed.", 0),
+    ("Ticket confirmation: 2 seats booked for Saturday 7:00 PM show. Booking ID #MV-3104.", 0),
+    ("Appointment reminder: Your car service is scheduled for Friday at 9:00 AM.", 0),
+
+    # Work, School & Everyday Communication
+    ("Please find the attached quarterly project report for tomorrow's team review.", 0),
+    ("The Flask server is running locally on port 5000. Let me know once you test the form.", 0),
+    ("Thanks for sending over the lecture notes! That helped a lot with the assignment.", 0),
+    ("Can you review my pull request when you have a few minutes this afternoon?", 0),
+    ("Reminder: Our weekly standup meeting starts in 15 minutes in Conference Room B.", 0),
+    ("Your library book 'Python Crash Course' is due back this Friday.", 0),
+    ("Our Python study group meets every Wednesday evening in the main campus hall.", 0),
+    ("I pushed the bug fix to the repository and all unit tests are passing now.", 0),
+    ("Good morning! Don't forget we have a science presentation first period.", 0),
+    ("Please submit your lab report by Monday at 5 PM through the student portal.", 0),
+    ("Please review the updated project timeline and share your feedback before Friday's meeting.", 0),
+    ("Here is the Zoom meeting link for today's sprint planning at 11 AM.", 0),
+    ("Can you send me the PDF notes from yesterday's database lecture?", 0),
+    ("I submitted the assignment on the university portal and received the confirmation email.", 0),
+    ("Let's reschedule our call to 3 PM since I have another client sync at 2 PM.", 0),
+    ("Friendly reminder to submit your timesheet before 6 PM today.", 0),
+    ("Could you please check if the server deployment finished without errors?", 0),
+    ("My train was delayed by 15 minutes, so I will reach the station around 7:30 PM.", 0),
+    ("Please update the README file once you finish testing the login flow.", 0),
+    ("I forwarded the client email to your inbox so you have the full details.", 0),
+    ("Let me know if you need any help setting up the local database.", 0),
+    ("Great job on the presentation today! The team really liked the demo.", 0),
 ]
 
 SUSPICIOUS_KEYWORDS = (
@@ -117,13 +177,13 @@ def _train_starter_model() -> Pipeline:
     labels = [label for _, label in STARTER_DATASET]
 
     features = FeatureUnion([
-        ("word_tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True)),
-        ("char_tfidf", TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True)),
+        ("word_tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True, norm=None)),
+        ("char_tfidf", TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, norm=None)),
     ])
 
     pipeline = Pipeline([
         ("features", features),
-        ("classifier", MultinomialNB(alpha=0.25)),
+        ("classifier", MultinomialNB(alpha=0.2)),
     ])
     pipeline.fit(texts, labels)
     return pipeline
@@ -145,7 +205,8 @@ def get_text_model_info() -> dict[str, Any]:
         "note": (
             f"Trained at startup on a built-in starter dataset of {len(STARTER_DATASET)} "
             f"labeled messages ({spam_count} spam, {ham_count} not spam). "
-            "Accuracy will improve significantly when retrained on a larger corpus."
+            f"Messages require >= {SPAM_PROBABILITY_THRESHOLD:.0f}% spam probability to be flagged as Spam; "
+            "accuracy will improve further when retrained on a larger corpus."
         ),
     }
 
@@ -155,7 +216,9 @@ def _extract_text_signals(text: str) -> list[str]:
     signals: list[str] = []
     lower_text = text.lower()
 
-    matched_keywords = [kw for kw in SUSPICIOUS_KEYWORDS if kw in lower_text]
+    matched_keywords = [
+        kw for kw in SUSPICIOUS_KEYWORDS if re.search(rf"\b{re.escape(kw)}\b", lower_text)
+    ]
     if matched_keywords:
         preview = ", ".join(matched_keywords[:5])
         signals.append(f"Contains common spam/urgency keywords: {preview}")
@@ -205,8 +268,8 @@ def analyze_text(text: str) -> dict[str, Any]:
     ham_prob = float(probabilities[0]) * 100.0
     spam_prob = float(probabilities[1]) * 100.0
 
-    # Strict > 50.0 avoids flagging neutral 50/50 ties as Spam
-    is_spam = spam_prob > 50.0
+    # Require higher confidence before flagging Spam so unseen/neutral ties default to Not Spam.
+    is_spam = spam_prob >= SPAM_PROBABILITY_THRESHOLD
     label = "Spam" if is_spam else "Not Spam"
     confidence = round(spam_prob if is_spam else ham_prob, 1)
 

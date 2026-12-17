@@ -20,7 +20,7 @@ ShieldAI is a beginner-friendly, full-stack Python and Flask cybersecurity web a
   - Landing page (`/`), Login (`/login`), Registration (`/register`), User Dashboard (`/dashboard`), Spam Scanner (`/scanner`), Scan Results (`/analyze`, `/history/<id>`), Scan History (`/history`), User Profile (`/profile`), and Settings (`/settings`).
   - Interactive Canvas charts (Spam vs. Safe Donut chart and Modality Breakdown Bar chart) populated directly from SQLite.
 - **Three Dedicated Detection Modes**:
-  - **Text Only (`backend/model/text_model.py`)**: `scikit-learn` TF-IDF + Multinomial Naive Bayes classifier trained at startup on a 50-sample built-in starter dataset (25 Spam, 25 Not Spam). Displays ML confidence, Spam/Not Spam probability bars, and detected clues.
+  - **Text Only (`backend/model/text_model.py`)**: `scikit-learn` Word + Char TF-IDF + Multinomial Naive Bayes classifier trained at startup on a 126-sample built-in starter dataset (37 Spam, 89 Not Spam). Displays ML confidence, Spam/Not Spam probability bars, and detected clues.
   - **Image Only (`backend/model/image_model.py`)**: `Pillow` + `NumPy` **Visual Heuristic Analyzer** (not a trained deep-learning CNN). Inspects edge/text contrast, QR/binary patterns, promotional color saturation, and banner aspect ratio, reporting a clearly labeled **Visual Heuristic Risk Score**.
   - **Multimodal (Text + Image)**: Evaluates both modalities together and records the combined verdict to SQLite.
 
