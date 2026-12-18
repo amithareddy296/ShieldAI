@@ -21,16 +21,17 @@
 </div>
 {% endif %}
 
+{% set selected_mode = active_mode if active_mode in ['text', 'image', 'both'] else 'both' %}
 <section class="scanner-card animated-border-box" aria-label="Spam detection workspace">
     <div class="scanner-topbar">
         <div class="mode-tabs" role="tablist" aria-label="Select detection mode">
             <button
                 type="button"
-                class="tab-btn"
+                class="tab-btn {{ 'active' if selected_mode == 'text' else '' }}"
                 id="tab-text"
                 data-mode="text"
                 role="tab"
-                aria-selected="false"
+                aria-selected="{{ 'true' if selected_mode == 'text' else 'false' }}"
                 aria-controls="text-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -40,11 +41,11 @@
             </button>
             <button
                 type="button"
-                class="tab-btn"
+                class="tab-btn {{ 'active' if selected_mode == 'image' else '' }}"
                 id="tab-image"
                 data-mode="image"
                 role="tab"
-                aria-selected="false"
+                aria-selected="{{ 'true' if selected_mode == 'image' else 'false' }}"
                 aria-controls="image-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -56,11 +57,11 @@
             </button>
             <button
                 type="button"
-                class="tab-btn active"
+                class="tab-btn {{ 'active' if selected_mode == 'both' else '' }}"
                 id="tab-both"
                 data-mode="both"
                 role="tab"
-                aria-selected="true"
+                aria-selected="{{ 'true' if selected_mode == 'both' else 'false' }}"
                 aria-controls="text-panel image-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -74,7 +75,7 @@
 
     <form id="scan-form" action="{{ url_for('analyze') }}" method="POST" enctype="multipart/form-data" novalidate>
         <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-        <input type="hidden" name="scan_mode" id="scan_mode" value="both">
+        <input type="hidden" name="scan_mode" id="scan_mode" value="{{ selected_mode }}">
 
         <div class="input-grid" id="input-grid">
             <!-- Text Input Panel -->

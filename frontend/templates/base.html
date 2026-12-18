@@ -232,6 +232,8 @@
         <aside id="app-sidebar" class="app-sidebar" aria-label="Security Operations Sidebar">
             <div class="sidebar-group">
                 <span class="sidebar-label">Operations</span>
+                {% set on_scanner = request.endpoint in ['scanner', 'analyze'] %}
+                {% set current_scan_mode = active_mode if active_mode in ['text', 'image', 'both'] else (request.args.get('mode', 'both') if request.args.get('mode') in ['text', 'image', 'both'] else 'both') %}
                 <a href="{{ url_for('dashboard') }}" class="sidebar-link {{ 'active' if request.endpoint == 'dashboard' else '' }}">
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <rect x="3" y="3" width="7" height="9" rx="1"/>
@@ -241,19 +243,31 @@
                     </svg>
                     <span>SOC Dashboard</span>
                 </a>
-                <a href="{{ url_for('scanner') }}?mode=both" class="sidebar-link {{ 'active' if request.endpoint in ['scanner', 'analyze'] else '' }}">
+                <a
+                    href="{{ url_for('scanner') }}?mode=both"
+                    data-scanner-mode="both"
+                    class="sidebar-link {{ 'active' if on_scanner and current_scan_mode == 'both' else '' }}"
+                >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                     <span>Multimodal Scan</span>
                 </a>
-                <a href="{{ url_for('scanner') }}?mode=text" class="sidebar-link">
+                <a
+                    href="{{ url_for('scanner') }}?mode=text"
+                    data-scanner-mode="text"
+                    class="sidebar-link {{ 'active' if on_scanner and current_scan_mode == 'text' else '' }}"
+                >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linecap="round" stroke-linejoin="round"/>
                     </svg>
                     <span>Text Analyzer</span>
                 </a>
-                <a href="{{ url_for('scanner') }}?mode=image" class="sidebar-link">
+                <a
+                    href="{{ url_for('scanner') }}?mode=image"
+                    data-scanner-mode="image"
+                    class="sidebar-link {{ 'active' if on_scanner and current_scan_mode == 'image' else '' }}"
+                >
                     <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
                         <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
                         <circle cx="8.5" cy="8.5" r="1.5"/>

@@ -687,8 +687,11 @@ def dashboard():
 @login_required
 def scanner():
     """Render the multimodal spam scanner page."""
+    requested_mode = (request.args.get("mode") or "both").strip().lower()
+    active_mode = requested_mode if requested_mode in {"text", "image", "both"} else "both"
     return render_template(
         "scanner.html",
+        active_mode=active_mode,
         text_model_info=get_text_model_info(),
         image_model_info=get_image_model_info(),
     )
@@ -710,22 +713,26 @@ def analyze():
             scan_mode=scan_mode,
         )
     except ValueError as exc:
+        active_mode = scan_mode if scan_mode in {"text", "image", "both"} else "both"
         return (
             render_template(
                 "scanner.html",
                 error=str(exc),
                 previous_text=raw_text,
+                active_mode=active_mode,
                 text_model_info=get_text_model_info(),
                 image_model_info=get_image_model_info(),
             ),
             400,
         )
     except Exception:
+        active_mode = scan_mode if scan_mode in {"text", "image", "both"} else "both"
         return (
             render_template(
                 "scanner.html",
                 error="An unexpected error occurred while analyzing your submission. Please try again.",
                 previous_text=raw_text,
+                active_mode=active_mode,
                 text_model_info=get_text_model_info(),
                 image_model_info=get_image_model_info(),
             ),

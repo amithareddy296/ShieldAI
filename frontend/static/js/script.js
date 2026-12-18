@@ -533,6 +533,7 @@ document.addEventListener("DOMContentLoaded", () => {
     const form = document.getElementById("scan-form");
     if (!form) return;
 
+    const sidebarModeLinks = Array.from(document.querySelectorAll("#app-sidebar a[data-scanner-mode]"));
     const tabButtons = Array.from(document.querySelectorAll(".tab-btn"));
     const scanModeInput = document.getElementById("scan_mode");
     const modeHint = document.getElementById("mode-hint");
@@ -634,7 +635,20 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     }
 
-    function setMode(mode) {
+    function syncSidebarMode(mode) {
+        sidebarModeLinks.forEach((link) => {
+            if (!(link instanceof HTMLAnchorElement)) return;
+            const isMatch = link.dataset.scannerMode === mode;
+            link.classList.toggle("active", isMatch);
+            if (isMatch) {
+                link.setAttribute("aria-current", "page");
+            } else {
+                link.removeAttribute("aria-current");
+            }
+        });
+    }
+
+    function setMode(mode, { updateUrl = true } = {}) {
         const normalized = ["text", "image", "both"].includes(mode) ? mode : "both";
         activeMode = normalized;
         scanModeInput.value = normalized;
@@ -645,6 +659,15 @@ document.addEventListener("DOMContentLoaded", () => {
             btn.classList.toggle("active", isSelected);
             btn.setAttribute("aria-selected", String(isSelected));
         });
+
+        syncSidebarMode(normalized);
+
+        if (updateUrl && window.history && typeof window.history.replaceState === "function") {
+            const nextUrl = new URL(window.location.href);
+            nextUrl.pathname = "/scanner";
+            nextUrl.searchParams.set("mode", normalized);
+            window.history.replaceState({ scanMode: normalized }, "", nextUrl.toString());
+        }
 
         if (normalized === "text") {
             textPanel.classList.remove("hidden");
@@ -1005,8 +1028,18 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    sidebarModeLinks.forEach((link) => {
+        if (!(link instanceof HTMLAnchorElement)) return;
+        link.addEventListener("click", (event) => {
+            if (event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+            event.preventDefault();
+            setMode(link.dataset.scannerMode || "both", { updateUrl: true });
+            closeSidebar();
+        });
+    });
+
     const params = new URLSearchParams(window.location.search);
-    const requestedMode = params.get("mode") || "both";
+    const initialMode = params.get("mode") || scanModeInput.value || "both";
     updateCharCount();
-    setMode(requestedMode);
+    setMode(initialMode, { updateUrl: true });
 });
