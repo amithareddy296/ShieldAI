@@ -744,8 +744,10 @@ document.addEventListener("DOMContentLoaded", () => {
         const cardsHtml = results
             .map((item) => {
                 const isSpam = Boolean(item.is_spam);
-                const statusClass = isSpam ? "status-spam" : "status-safe";
-                const fillClass = isSpam ? "fill-spam" : "fill-safe";
+                const isSuspicious = Boolean(item.is_suspicious);
+                const statusClass = isSpam ? "status-spam" : (isSuspicious ? "status-suspicious" : "status-safe");
+                const fillClass = isSpam ? "fill-spam" : (isSuspicious ? "fill-warning" : "fill-safe");
+                const statusLabel = item.classification || item.label;
                 const score =
                     item.prediction_confidence !== null && item.prediction_confidence !== undefined
                         ? item.prediction_confidence
@@ -753,13 +755,18 @@ document.addEventListener("DOMContentLoaded", () => {
                             ? item.confidence
                             : item.heuristic_score);
 
-                let extraHtml = "";
-                if (item.modality === "Text") {
-                    const nonSpamProb =
-                        item.non_spam_probability !== null && item.non_spam_probability !== undefined
-                            ? item.non_spam_probability
-                            : item.ham_probability;
-                    extraHtml = `
+                const nonSpamProb =
+                    item.non_spam_probability !== null && item.non_spam_probability !== undefined
+                        ? item.non_spam_probability
+                        : item.ham_probability;
+                const hasProbBars =
+                    item.spam_probability !== null &&
+                    item.spam_probability !== undefined &&
+                    nonSpamProb !== null &&
+                    nonSpamProb !== undefined;
+
+                const probBarsHtml = hasProbBars
+                    ? `
                         <div class="prob-bars">
                             <div class="dist-row">
                                 <div class="dist-labels">
@@ -779,7 +786,13 @@ document.addEventListener("DOMContentLoaded", () => {
                                     <div class="progress-fill fill-safe" style="width: ${Number(nonSpamProb)}%;"></div>
                                 </div>
                             </div>
-                        </div>
+                        </div>`
+                    : "";
+
+                let extraHtml = "";
+                if (item.modality === "Text") {
+                    extraHtml = `
+                        ${probBarsHtml}
                         <div class="submitted-box">
                             <h4>Submitted Message</h4>
                             <p class="submitted-text">${escapeHtml(item.input_preview || textArea.value.trim())}</p>
@@ -792,13 +805,36 @@ document.addEventListener("DOMContentLoaded", () => {
                     const noteHtml = item.confidence_note
                         ? `<div class="model-disclaimer"><strong>Confidence Estimate:</strong> ${escapeHtml(item.confidence_note)}</div>`
                         : "";
+                    const ocrHtml = item.extracted_text
+                        ? `
+                        <div class="submitted-box">
+                            <h4>Extracted Text (OCR)</h4>
+                            <p class="submitted-text">${escapeHtml(item.extracted_text)}</p>
+                        </div>`
+                        : "";
+                    const qrList = Array.isArray(item.qr_payloads) ? item.qr_payloads : [];
+                    const urlList = Array.isArray(item.detected_urls) ? item.detected_urls : [];
+                    const qrUrlItems = [
+                        ...qrList.map((q) => `<p class="signal-item">QR Payload: ${escapeHtml(q)}</p>`),
+                        ...urlList.map((u) => `<p class="signal-item">Detected URL: ${escapeHtml(u)}</p>`),
+                    ].join("");
+                    const qrUrlHtml = qrUrlItems
+                        ? `
+                        <div class="submitted-box">
+                            <h4>QR &amp; URL Inspection</h4>
+                            <div class="signals-list">${qrUrlItems}</div>
+                        </div>`
+                        : "";
                     extraHtml = `
+                        ${probBarsHtml}
                         ${noteHtml}
                         <div class="image-result-meta">
                             <span><strong>File:</strong> ${escapeHtml(item.filename)}</span>
                             <span><strong>Dimensions:</strong> ${escapeHtml(item.dimensions)}</span>
                             <span><strong>Format:</strong> ${escapeHtml(item.format)}</span>
                         </div>
+                        ${ocrHtml}
+                        ${qrUrlHtml}
                         ${imgHtml}
                     `;
                 }
@@ -814,7 +850,7 @@ document.addEventListener("DOMContentLoaded", () => {
                                 <span class="modality-pill">${escapeHtml(item.modality)}</span>
                                 <h3>${escapeHtml(item.method)}</h3>
                             </div>
-                            <span class="status-pill ${statusClass}">${escapeHtml(item.label)}</span>
+                            <span class="status-pill ${statusClass}">${escapeHtml(statusLabel)}</span>
                         </div>
                         <div class="meter-block">
                             <div class="meter-header">
@@ -879,9 +915,10 @@ document.addEventListener("DOMContentLoaded", () => {
                     <div>
                         <div class="verdict-badges">
                             <span class="mode-badge">${escapeHtml(overall.mode_label)}</span>
+                            <span class="mode-badge">${escapeHtml(overall.label)}</span>
                             <span class="risk-pill ${tonePillClass}">${escapeHtml(riskLevelLabel)}</span>
                         </div>
-                        <h2>${escapeHtml(overall.label)}</h2>
+                        <h2>${escapeHtml(overall.classification || overall.label)}</h2>
                         <p class="verdict-summary">${escapeHtml(overall.summary)}</p>
                     </div>
                     ${scoreBoxHtml}

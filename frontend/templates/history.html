@@ -33,6 +33,7 @@
             <select id="verdict" name="verdict" data-selected="{{ verdict_filter }}">
                 <option value="all">All Verdicts</option>
                 <option value="spam">Spam</option>
+                <option value="suspicious">Suspicious</option>
                 <option value="safe">Not Spam</option>
             </select>
         </div>
@@ -76,7 +77,7 @@
                         <td data-label="Scan Type"><span class="mode-tag">{{ row.modality }}</span></td>
                         <td data-label="Content" class="history-input">{{ row.input_summary }}</td>
                         <td data-label="Verdict">
-                            <span class="status-pill {{ 'status-spam' if row.is_spam else 'status-safe' }}">{{ row.prediction }}</span>
+                            <span class="status-pill {{ 'status-spam' if row.is_spam else ('status-suspicious' if row.is_suspicious else 'status-safe') }}">{{ row.prediction }}</span>
                         </td>
                         <td data-label="Probabilities">
                             {% if row.spam_probability is not none %}

@@ -45,7 +45,7 @@
     <article class="kpi-card">
         <span class="kpi-label">Image Scans</span>
         <strong class="kpi-value">{{ stats.image_scans }}</strong>
-        <small class="kpi-sub">Visual heuristics</small>
+        <small class="kpi-sub">Multi-stage OCR + AI</small>
     </article>
 
     <article class="kpi-card">
@@ -131,7 +131,7 @@
                             <td data-label="Mode"><span class="mode-tag">{{ row.modality }}</span></td>
                             <td data-label="Content" class="history-input">{{ row.input_summary }}</td>
                             <td data-label="Verdict">
-                                <span class="status-pill {{ 'status-spam' if row.is_spam else 'status-safe' }}">{{ row.prediction }}</span>
+                                <span class="status-pill {{ 'status-spam' if row.is_spam else ('status-suspicious' if row.is_suspicious else 'status-safe') }}">{{ row.prediction }}</span>
                             </td>
                             <td data-label="Score">
                                 <strong>{{ row.confidence_score if row.confidence_score is not none else '—' }}{% if row.confidence_score is not none %}%{% endif %}</strong>

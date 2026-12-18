@@ -26,9 +26,10 @@
         <div>
             <div class="verdict-badges">
                 <span class="mode-badge">{{ overall.mode_label }}</span>
-                <span class="risk-pill {{ tone_class }}">{{ overall.risk_level or ('High Risk' if overall.is_spam else 'Low Risk') }}</span>
+                <span class="mode-badge">{{ overall.label }}</span>
+                <span class="risk-pill {{ tone_class }}">{{ overall.risk_level or ('High Risk' if overall.is_spam else ('Suspicious Risk' if overall.is_suspicious else 'Low Risk')) }}</span>
             </div>
-            <h2>{{ overall.label }}</h2>
+            <h2>{{ overall.classification or overall.label }}</h2>
             <p class="verdict-summary">{{ overall.summary }}</p>
         </div>
 
@@ -87,8 +88,8 @@
                 <span class="modality-pill">{{ item.modality }}</span>
                 <h3>{{ item.method }}</h3>
             </div>
-            <span class="status-pill {{ 'status-spam' if item.is_spam else 'status-safe' }}">
-                {{ item.label }}
+            <span class="status-pill {{ 'status-spam' if item.is_spam else ('status-suspicious' if item.is_suspicious else 'status-safe') }}">
+                {{ item.classification or item.label }}
             </span>
         </div>
 
@@ -101,14 +102,14 @@
             </div>
             <div class="progress-track">
                 <div
-                    class="progress-fill {{ 'fill-spam' if item.is_spam else 'fill-safe' }}"
+                    class="progress-fill {{ 'fill-spam' if item.is_spam else ('fill-warning' if item.is_suspicious else 'fill-safe') }}"
                     data-width="{{ display_score }}"
                 ></div>
             </div>
         </div>
         {% endif %}
 
-        {% if item.modality == 'Text' %}
+        {% if item.spam_probability is not none and (item.non_spam_probability is not none or item.ham_probability is not none) %}
         <div class="prob-bars">
             <div class="dist-row">
                 <div class="dist-labels">
@@ -129,7 +130,9 @@
                 </div>
             </div>
         </div>
+        {% endif %}
 
+        {% if item.modality == 'Text' %}
         <div class="submitted-box">
             <h4>Submitted Message</h4>
             <p class="submitted-text">{{ item.input_preview }}</p>
@@ -147,6 +150,27 @@
             <span><strong>Dimensions:</strong> {{ item.dimensions }}</span>
             <span><strong>Format:</strong> {{ item.format }}</span>
         </div>
+
+        {% if item.extracted_text %}
+        <div class="submitted-box">
+            <h4>Extracted Text (OCR)</h4>
+            <p class="submitted-text">{{ item.extracted_text }}</p>
+        </div>
+        {% endif %}
+
+        {% if item.qr_payloads or item.detected_urls %}
+        <div class="submitted-box">
+            <h4>QR &amp; URL Inspection</h4>
+            <div class="signals-list">
+                {% for qr in item.qr_payloads or [] %}
+                <p class="signal-item">QR Payload: {{ qr }}</p>
+                {% endfor %}
+                {% for u in item.detected_urls or [] %}
+                <p class="signal-item">Detected URL: {{ u }}</p>
+                {% endfor %}
+            </div>
+        </div>
+        {% endif %}
 
         {% if image_preview %}
         <div class="result-image-wrap">

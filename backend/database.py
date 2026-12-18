@@ -434,6 +434,12 @@ def _serialize_scan_row(row: Any) -> dict[str, Any]:
     except json.JSONDecodeError:
         data["signals"] = []
     data["is_spam"] = data["prediction"] == "Spam"
+    data["is_suspicious"] = data["prediction"] == "Suspicious"
+    data["classification"] = (
+        "SPAM"
+        if data["prediction"] == "Spam"
+        else ("SUSPICIOUS" if data["prediction"] == "Suspicious" else "SAFE")
+    )
 
     parts: list[str] = []
     if data.get("submitted_text"):
@@ -460,6 +466,9 @@ def get_user_scan_history(
     if verdict_filter == "spam":
         clauses.append("prediction = ?")
         params.append("Spam")
+    elif verdict_filter == "suspicious":
+        clauses.append("prediction = ?")
+        params.append("Suspicious")
     elif verdict_filter == "safe":
         clauses.append("prediction = ?")
         params.append("Not Spam")
@@ -541,6 +550,7 @@ def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[s
             SELECT
                 COUNT(*) AS total_scans,
                 COALESCE(SUM(CASE WHEN prediction = 'Spam' THEN 1 ELSE 0 END), 0) AS spam_detections,
+                COALESCE(SUM(CASE WHEN prediction = 'Suspicious' THEN 1 ELSE 0 END), 0) AS suspicious_detections,
                 COALESCE(SUM(CASE WHEN prediction = 'Not Spam' THEN 1 ELSE 0 END), 0) AS safe_detections,
                 COALESCE(SUM(CASE WHEN modality = 'Text Only' THEN 1 ELSE 0 END), 0) AS text_scans,
                 COALESCE(SUM(CASE WHEN modality = 'Image Only' THEN 1 ELSE 0 END), 0) AS image_scans,
@@ -566,6 +576,7 @@ def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[s
 
     total = int(agg["total_scans"])
     spam_count = int(agg["spam_detections"])
+    suspicious_count = int(agg["suspicious_detections"])
     safe_count = int(agg["safe_detections"])
     spam_rate = round((spam_count / total) * 100.0, 1) if total > 0 else 0.0
     safe_rate = round((safe_count / total) * 100.0, 1) if total > 0 else 0.0
@@ -573,6 +584,7 @@ def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[s
     return {
         "total_scans": total,
         "spam_detections": spam_count,
+        "suspicious_detections": suspicious_count,
         "safe_detections": safe_count,
         "text_scans": int(agg["text_scans"]),
         "image_scans": int(agg["image_scans"]),

@@ -60,6 +60,13 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Warning! Your Microsoft Windows license expired. Call 1-888-555-0144 immediately for tech support.", 1),
     ("Airdrop Alert: Claim 5,000 FREE tokens now by connecting your wallet at http://airdrop-claim.xyz", 1),
     ("Final Reminder: Overdue invoice #9941 for $849. Open attachment or pay immediately to avoid legal action.", 1),
+    ("Scan this QR code now to verify your bank KYC and unlock your frozen account immediately!", 1),
+    ("Scan QR to claim Rs 10,000 UPI cashback reward! Offer expires in 15 minutes!", 1),
+    ("FLASH MEGA SALE 95% OFF iPhone 16 Pro and Rolex watches! Limited time click http://luxury-deal.xyz", 1),
+    ("Crypto Giveaway: Send 0.05 BTC to receive 0.5 BTC back instantly! Official Elon bonus event.", 1),
+    ("Your Google Workspace password expired today. Sign in at http://login-security-check.top to keep email.", 1),
+    ("Earn $600 daily from home! Easy copy-paste job, pay $15 registration deposit via QR code now.", 1),
+    ("Spin the lucky wheel! Congratulations, you unlocked a $750 Amazon gift voucher—claim fee $1.99.", 1),
 
     # --- Not Spam / Ham examples (0) ---
     # Casual & Greetings
@@ -158,6 +165,18 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("I forwarded the client email to your inbox so you have the full details.", 0),
     ("Let me know if you need any help setting up the local database.", 0),
     ("Great job on the presentation today! The team really liked the demo.", 0),
+
+    # Legitimate College, Educational, Business & Retail Announcements
+    ("Annual College Tech Fest 2026 starts March 14 at Main Auditorium. Register at cs.university.edu.", 0),
+    ("Department of Computer Science Seminar: Introduction to NLP on Friday 2:00 PM in Hall 302.", 0),
+    ("Mid-Semester Examination Timetable has been published on the student academic portal.", 0),
+    ("Weekend Store Sale: 20% off winter jackets and footwear at City Mall Store and citymall.com.", 0),
+    ("Fresh Harvest Bakery Grand Opening this Saturday! Visit us at 42 Oak Avenue for coffee and pastries.", 0),
+    ("Summer Book Fair: Up to 25% discount on textbooks and fiction at Campus Bookstore.", 0),
+    ("Company Town Hall Meeting scheduled for Monday at 10:00 AM in Conference Room A.", 0),
+    ("Greenwood Dental Clinic Notice: New Saturday hours from 9 AM to 4 PM. Call reception to book.", 0),
+    ("Python Programming Workshop for beginners this Saturday at the Innovation Hub. Certificates provided.", 0),
+    ("National Botanical Garden Photography Exhibition open daily 8 AM to 6 PM this week.", 0),
 ]
 
 SUSPICIOUS_KEYWORDS = (
@@ -243,6 +262,33 @@ def _extract_text_signals(text: str) -> list[str]:
         signals.append("No obvious spam keywords, links, or urgency patterns detected")
 
     return signals
+
+
+def normalize_ocr_text(raw_text: str) -> str:
+    """Clean OCR-extracted text by restoring spaces around merged words/numbers/URLs."""
+    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", raw_text)
+    text = re.sub(r"([A-Za-z])(\d)", r"\1 \2", text)
+    text = re.sub(r"(\d)([A-Za-z])", r"\1 \2", text)
+    text = re.sub(r"\s+", " ", text)
+    return text.strip()
+
+
+def extract_urls(text: str) -> list[str]:
+    """Extract unique HTTP/WWW/domain URL strings from text or OCR output."""
+    candidates = re.findall(
+        r"(?:https?://|www\.)[^\s<>'\"]+|\b[A-Za-z0-9\-]+\.(?:com|org|net|edu|gov|in|co|io|xyz|top|info|club|tk|click|vip|icu|win|ly)(?:/[^\s<>'\"]*)?",
+        text,
+        flags=re.IGNORECASE,
+    )
+    seen: set[str] = set()
+    urls: list[str] = []
+    for item in candidates:
+        cleaned = item.rstrip(".,;:!?)")
+        key = cleaned.lower()
+        if cleaned and key not in seen:
+            seen.add(key)
+            urls.append(cleaned)
+    return urls
 
 
 def analyze_text(text: str) -> dict[str, Any]:
