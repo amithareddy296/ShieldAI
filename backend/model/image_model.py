@@ -47,14 +47,15 @@ PHISHING_URL_KEYWORDS = (
 )
 
 SCAM_LURE_PHRASES = (
-    "claim prize", "gift card", "lottery", "lucky winner", "you won", "won ",
+    "claim prize", "gift card", "lottery", "lucky winner", "you won", "youwon", "won ",
     "bitcoin", "crypto", "airdrop", "connect wallet", "send btc", "double your",
-    "kyc", "account suspended", "account locked", "verify password", "verify account",
-    "share otp", "cvv", "customs", "redelivery", "overdue invoice", "legal action",
-    "license expired", "guaranteed returns", "work from home", "earn rs",
-    "per day", "/day", "telegram", "registration fee", "cashback reward",
+    "kyc", "account suspended", "account locked", "account blocked", "verify password", "verify account",
+    "share otp", "cvv", "customs", "redelivery", "overdue invoice", "power disconnect", "legal action",
+    "license expired", "guaranteed returns", "guaranteed profit", "work from home", "earn rs",
+    "per day", "/day", "telegram", "registration fee", "cashback",
     "free recharge", "forward this", "90% off", "95% off", "85% off",
     "scan qr to claim", "scan this qr", "spin the wheel", "tech support",
+    "like youtube", "part time job", "rummy", "download apk",
 )
 
 BENIGN_CONTEXT_PHRASES = (
@@ -64,6 +65,8 @@ BENIGN_CONTEXT_PHRASES = (
     "thank you for your order", "grand opening", "bakery", "clinic", "dental",
     "town hall", "meeting agenda", "pull request", "sprint planning", "botanical",
     "photography exhibition", "winter jackets", "campus bookstore", "do not share this code",
+    "transaction successful", "upi ref", "paid successfully", "blood donation",
+    "hackathon", "credited to your", "debited from your",
 )
 
 # Visual prototype training dataset (10 features per prototype):
@@ -460,15 +463,19 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
     ocr_spam_prob = ocr_text_result["spam_probability"] if ocr_text_result else None
 
     if ocr_spam_prob is not None:
-        base_spam = 0.58 * ocr_spam_prob + 0.27 * visual_spam_prob + 0.15 * url_risk
+        base_spam = 0.68 * ocr_spam_prob + 0.18 * visual_spam_prob + 0.14 * url_risk
         if scam_lures:
-            base_spam += min(len(scam_lures) * 6.5, 18.0)
+            base_spam += min(len(scam_lures) * 6.5, 20.0)
         if url_risk >= 45.0:
             base_spam += 12.0
         if qr_url_info["qr_detected"] and (scam_lures or url_risk >= 35.0):
             base_spam += 12.0
+        if ocr_spam_prob >= 58.0 and not benign_cues:
+            base_spam = max(base_spam, ocr_spam_prob - 5.0)
         if benign_cues and not scam_lures and url_risk < 35.0:
-            base_spam -= 18.0
+            base_spam -= 22.0
+        elif ocr_info["word_count"] >= 4 and ocr_spam_prob < 32.0 and not scam_lures and url_risk < 25.0 and not qr_url_info["qr_detected"]:
+            base_spam = min(base_spam, 28.0)
     else:
         # Image without readable OCR text: rely on trained visual classifier + QR/URL findings
         base_spam = visual_spam_prob

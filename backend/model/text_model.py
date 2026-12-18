@@ -11,7 +11,9 @@ from __future__ import annotations
 import re
 from typing import Any
 
+from sklearn.ensemble import VotingClassifier
 from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.linear_model import LogisticRegression
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, Pipeline
 
@@ -67,6 +69,22 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("Your Google Workspace password expired today. Sign in at http://login-security-check.top to keep email.", 1),
     ("Earn $600 daily from home! Easy copy-paste job, pay $15 registration deposit via QR code now.", 1),
     ("Spin the lucky wheel! Congratulations, you unlocked a $750 Amazon gift voucher—claim fee $1.99.", 1),
+    ("You won Rs 25,00,000 in KBC Lottery! Contact manager on WhatsApp +919876543210 to claim prize.", 1),
+    ("Dear customer your electricity bill is overdue and power will be disconnected tonight. Call 9876543210 immediately.", 1),
+    ("Join our WhatsApp group for daily stock market tips and 100% guaranteed profit!", 1),
+    ("You have received Rs 2,000 cashback in PhonePe! Tap this link and enter PIN to accept into your bank account.", 1),
+    ("Instant personal loan approved! Get Rs 5,00,000 with zero documentation and low fee. Click here now!", 1),
+    ("URGENT: Your SBI bank account will be blocked today. Update PAN & KYC immediately at http://bit.ly/sbi-kyc.", 1),
+    ("Your Flipkart account has been suspended! Verify card details immediately at http://flipkart-verify.xyz.", 1),
+    ("Exclusive dating match waiting to chat near you tonight! Click VIP link for free access.", 1),
+    ("Earn Rs 2000 per day doing simple typing work from home without investment. Message HR now!", 1),
+    ("Play Rummy & Win Rs 50,000 welcome cash bonus! Download APK and deposit today!", 1),
+    ("Urgent! Confirm your PAN card update on NetBanking or your HDFC account will freeze in 2 hours.", 1),
+    ("Claim your free iPhone 15 giveaway today! Only pay Rs 99 shipping at http://win-gift.top.", 1),
+    ("Win Rs 50,000 cashback! Claim now by verifying your UPI PIN at this link.", 1),
+    ("Dear User, your Netflix account is suspended. Update payment method immediately to avoid cancellation.", 1),
+    ("Notice: Your Spotify and Amazon Prime account has been suspended. Update billing payment now.", 1),
+    ("Alert: Your debit card is temporarily blocked. Update KYC and PAN details here immediately.", 1),
 
     # --- Not Spam / Ham examples (0) ---
     # Casual & Greetings
@@ -113,10 +131,37 @@ STARTER_DATASET: list[tuple[str, int]] = [
     ("How was your weekend? Let's catch up sometime this week.", 0),
     ("Happy anniversary! Wishing you both lots of happiness.", 0),
     ("Are you free for lunch at the cafeteria around 1 PM?", 0),
+    ("Hi", 0),
+    ("Ok thanks", 0),
+    ("Call me when you are free.", 0),
+    ("Meeting is at 3 PM in conference room 2.", 0),
+    ("Happy Diwali! Wishing you and your family joy, health, and prosperity.", 0),
+    ("Happy birthday dude, party tonight!", 0),
+    ("Can we talk later? I am in class right now.", 0),
+    ("Please share your resume for the software engineer role.", 0),
+    ("Send me your location and meet me near the main gate.", 0),
+    ("Good morning! Have a nice day ahead.", 0),
+    ("Limited seats! Register for the AI & Machine Learning workshop at IIT Campus.", 0),
+    ("Congratulations, you have been shortlisted for the software developer interview on Monday at 10 AM.", 0),
 
-    # Legitimate OTP, Bank & Security Alerts
+    # Legitimate OTP, Bank, UPI & Payment Alerts (including Indian Rs/INR/UPI/Bank receipts)
     ("Your one-time verification code (OTP) is 482910. Do not share this code with anyone.", 0),
+    ("Your OTP for login is 458921. Valid for 10 minutes.", 0),
     ("Use 739204 as your login verification code. It expires in 10 minutes.", 0),
+    ("Paid Rs 500 to Rahul. Transaction Successful. UPI Ref 419283746512 State Bank of India.", 0),
+    ("Rs 1,500 debited from your HDFC Bank account ending 1234 via UPI on 18-Dec.", 0),
+    ("Rs 2,000 credited to your SBI account by Google Pay. Updated balance is Rs 14,250.", 0),
+    ("Hey, I transferred Rs 500 to you via GPay, please check once.", 0),
+    ("Please send me 500 rupees on PhonePe for today's lunch split.", 0),
+    ("Salary of Rs 45,000 credited to your HDFC Bank account ending in 1234.", 0),
+    ("Amazon Pay: Paid Rs 399 for order #12345 successfully.", 0),
+    ("Your Jio prepaid recharge of Rs 299 was successful. Enjoy 1.5GB/day.", 0),
+    ("Your electricity bill of Rs 1,240 was paid successfully. Receipt #EB-8821.", 0),
+    ("Reminder: Your monthly electricity bill payment is due tomorrow via the official utility app.", 0),
+    ("Your Swiggy food order is out for delivery and will arrive in 12 minutes.", 0),
+    ("Your parcel has arrived at the security gate for pickup.", 0),
+    ("Hi team, I uploaded the presentation slides to Google Drive https://drive.google.com.", 0),
+    ("Check out the official Python documentation on https://docs.python.org.", 0),
     ("Security notice: New sign-in to your account from Chrome on Windows. If this was you, no action is needed.", 0),
     ("Your monthly bank statement for checking account ending in 4512 is ready in the official app.", 0),
     ("Payment confirmation: $42.50 paid to City Water Utility. Reference #CW-9921.", 0),
@@ -191,7 +236,7 @@ MONEY_PATTERN = re.compile(r"(\$\s?\d+|\b\d[\d,]*\s?(usd|dollars|rs|inr|rupees|e
 
 
 def _train_starter_model() -> Pipeline:
-    """Train a calibrated word + character L2 TF-IDF + Multinomial Naive Bayes pipeline."""
+    """Train a calibrated word + character TF-IDF ensemble (Naive Bayes + Logistic Regression)."""
     texts = [text for text, _ in STARTER_DATASET]
     labels = [label for _, label in STARTER_DATASET]
 
@@ -203,9 +248,18 @@ def _train_starter_model() -> Pipeline:
         transformer_weights={"word_tfidf": 0.65, "char_tfidf": 0.35},
     )
 
+    classifier = VotingClassifier(
+        estimators=[
+            ("nb", MultinomialNB(alpha=0.45, fit_prior=True)),
+            ("lr", LogisticRegression(C=3.8, max_iter=1000, class_weight="balanced")),
+        ],
+        voting="soft",
+        weights=[0.35, 0.65],
+    )
+
     pipeline = Pipeline([
         ("features", features),
-        ("classifier", MultinomialNB(alpha=0.45, fit_prior=False)),
+        ("classifier", classifier),
     ])
     pipeline.fit(texts, labels)
     return pipeline
@@ -219,15 +273,15 @@ def get_text_model_info() -> dict[str, Any]:
     spam_count = sum(1 for _, label in STARTER_DATASET if label == 1)
     ham_count = sum(1 for _, label in STARTER_DATASET if label == 0)
     return {
-        "name": "Word + Char TF-IDF + Multinomial Naive Bayes",
+        "name": "Word + Char TF-IDF + NB/Logistic Ensemble",
         "is_trained_ml": True,
         "dataset_size": len(STARTER_DATASET),
         "spam_samples": spam_count,
         "ham_samples": ham_count,
         "note": (
-            f"Trained at startup on a built-in starter dataset of {len(STARTER_DATASET)} "
-            f"labeled messages ({spam_count} spam, {ham_count} not spam) using L2-normalized "
-            f"TF-IDF features and Multinomial Naive Bayes (>{SPAM_PROBABILITY_THRESHOLD:.0f}% threshold)."
+            f"Trained at startup on a built-in dataset of {len(STARTER_DATASET)} "
+            f"labeled messages ({spam_count} spam, {ham_count} not spam) using L2 TF-IDF features "
+            f"and a calibrated Multinomial Naive Bayes + Logistic Regression ensemble (>{SPAM_PROBABILITY_THRESHOLD:.0f}% threshold)."
         ),
     }
 
@@ -265,11 +319,20 @@ def _extract_text_signals(text: str) -> list[str]:
 
 
 def normalize_ocr_text(raw_text: str) -> str:
-    """Clean OCR-extracted text by restoring spaces around merged words/numbers/URLs."""
-    text = re.sub(r"([a-z])([A-Z])", r"\1 \2", raw_text)
-    text = re.sub(r"([A-Za-z])(\d)", r"\1 \2", text)
-    text = re.sub(r"(\d)([A-Za-z])", r"\1 \2", text)
-    text = re.sub(r"\s+", " ", text)
+    """Clean OCR-extracted text by restoring spaces around merged words/numbers/punctuation."""
+    # Protect URLs while spacing around merged punctuation/digits/camelCase
+    parts = re.split(r"(https?://\S+|www\.\S+)", raw_text, flags=re.IGNORECASE)
+    cleaned_parts: list[str] = []
+    for part in parts:
+        if re.match(r"^(?:https?://|www\.)", part, flags=re.IGNORECASE):
+            cleaned_parts.append(part)
+            continue
+        seg = re.sub(r"([!?;])([A-Za-z0-9$])", r"\1 \2", part)
+        seg = re.sub(r"([a-z])([A-Z])", r"\1 \2", seg)
+        seg = re.sub(r"([A-Za-z])(\d)", r"\1 \2", seg)
+        seg = re.sub(r"(\d)([A-Za-z])", r"\1 \2", seg)
+        cleaned_parts.append(seg)
+    text = re.sub(r"\s+", " ", " ".join(cleaned_parts))
     return text.strip()
 
 
@@ -334,6 +397,6 @@ def analyze_text(text: str) -> dict[str, Any]:
         "probability_supported": True,
         "confidence_note": None,
         "signals": _extract_text_signals(cleaned),
-        "method": "Trained Starter ML Model (L2 TF-IDF + Multinomial Naive Bayes)",
+        "method": "Trained ML Ensemble (L2 TF-IDF + MultinomialNB + Logistic Regression)",
         "model_note": get_text_model_info()["note"],
     }
