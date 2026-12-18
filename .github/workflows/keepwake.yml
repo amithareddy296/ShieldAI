@@ -8,6 +8,16 @@ on:
 jobs:
   ping-health:
     runs-on: ubuntu-latest
+    timeout-minutes: 5
     steps:
       - name: Ping ShieldAI /health endpoint
-        run: curl --fail --silent --show-error --max-time 30 "https://shieldai-4nxk.onrender.com/health"
+        run: |
+          curl --fail --silent --show-error \
+            --connect-timeout 15 \
+            --max-time 90 \
+            --retry 4 \
+            --retry-delay 15 \
+            --retry-max-time 240 \
+            --retry-all-errors \
+            -w "\nHTTP Status: %{http_code} | Time: %{time_total}s\n" \
+            "https://shieldai-4nxk.onrender.com/health"
