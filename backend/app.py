@@ -44,6 +44,7 @@ from werkzeug.utils import secure_filename
 
 import database as db
 from model import (
+    SPAM_PROBABILITY_THRESHOLD,
     analyze_image,
     analyze_text,
     get_image_model_info,
@@ -818,8 +819,8 @@ def history_detail(scan_id: int):
         synthetic_results.append({
             "modality": "Text",
             "method": "Trained Starter ML Model (TF-IDF + Multinomial Naive Bayes)",
-            "label": "Spam" if (record["spam_probability"] or 0) >= 50 else "Not Spam",
-            "is_spam": (record["spam_probability"] or 0) >= 50,
+            "label": "Spam" if (record["spam_probability"] or 0) >= SPAM_PROBABILITY_THRESHOLD else "Not Spam",
+            "is_spam": (record["spam_probability"] or 0) >= SPAM_PROBABILITY_THRESHOLD,
             "confidence": record["confidence_score"],
             "confidence_label": "ML Model Confidence",
             "spam_probability": record["spam_probability"] or 0.0,
