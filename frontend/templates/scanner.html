@@ -21,7 +21,7 @@
 </div>
 {% endif %}
 
-<section class="scanner-card" aria-label="Spam detection workspace">
+<section class="scanner-card animated-border-box" aria-label="Spam detection workspace">
     <div class="scanner-topbar">
         <div class="mode-tabs" role="tablist" aria-label="Select detection mode">
             <button
@@ -166,8 +166,12 @@
     </form>
 
     <div id="scan-loader" class="scan-loader hidden" role="status" aria-live="polite">
-        <div class="cyber-spinner" aria-hidden="true"></div>
-        <p><strong>Scanning Submission...</strong></p>
+        <div class="radar-loader-stage" aria-hidden="true">
+            <div class="radar-ring"></div>
+            <div class="radar-ring radar-ring-2"></div>
+            <div class="cyber-spinner"></div>
+        </div>
+        <p><strong>Scanning Payload via AI Shield...</strong></p>
         <small>Running ShieldAI classifiers and saving result to your history</small>
         <div class="scan-loader-sweep" aria-hidden="true"></div>
     </div>

@@ -154,10 +154,98 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // ------------------------------------------------------------------
+    // Floating Neon Particle Field & Subtle 3D Shield Tilt
+    // ------------------------------------------------------------------
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const particleCanvas = document.getElementById("cyber-particles");
+    if (particleCanvas instanceof HTMLCanvasElement && !prefersReducedMotion) {
+        const pCtx = particleCanvas.getContext("2d");
+        if (pCtx) {
+            const palette = ["#00F5FF", "#A855F7", "#EC4899", "#3B82F6", "#FF3D9A"];
+            let width = 0;
+            let height = 0;
+            const particleCount = window.innerWidth < 768 ? 16 : 28;
+
+            const resizeParticles = () => {
+                width = window.innerWidth;
+                height = window.innerHeight;
+                particleCanvas.width = width;
+                particleCanvas.height = height;
+            };
+            resizeParticles();
+            window.addEventListener("resize", resizeParticles, { passive: true });
+
+            const particles = Array.from({ length: particleCount }, () => ({
+                x: Math.random() * width,
+                y: Math.random() * height,
+                vx: (Math.random() - 0.5) * 0.42,
+                vy: (Math.random() - 0.5) * 0.42,
+                r: Math.random() * 2 + 1.2,
+                color: palette[Math.floor(Math.random() * palette.length)],
+            }));
+
+            let animId = 0;
+            const renderParticles = () => {
+                if (document.hidden) {
+                    animId = window.requestAnimationFrame(renderParticles);
+                    return;
+                }
+                pCtx.clearRect(0, 0, width, height);
+                for (let i = 0; i < particles.length; i++) {
+                    const p = particles[i];
+                    p.x += p.vx;
+                    p.y += p.vy;
+                    if (p.x < 0 || p.x > width) p.vx *= -1;
+                    if (p.y < 0 || p.y > height) p.vy *= -1;
+
+                    pCtx.beginPath();
+                    pCtx.arc(p.x, p.y, p.r, 0, Math.PI * 2);
+                    pCtx.fillStyle = p.color;
+                    pCtx.globalAlpha = 0.6;
+                    pCtx.fill();
+
+                    for (let j = i + 1; j < particles.length; j++) {
+                        const q = particles[j];
+                        const dist = Math.hypot(p.x - q.x, p.y - q.y);
+                        if (dist < 130) {
+                            pCtx.beginPath();
+                            pCtx.moveTo(p.x, p.y);
+                            pCtx.lineTo(q.x, q.y);
+                            pCtx.strokeStyle = p.color;
+                            pCtx.globalAlpha = (1 - dist / 130) * 0.14;
+                            pCtx.lineWidth = 1;
+                            pCtx.stroke();
+                        }
+                    }
+                }
+                pCtx.globalAlpha = 1;
+                animId = window.requestAnimationFrame(renderParticles);
+            };
+            animId = window.requestAnimationFrame(renderParticles);
+        }
+    }
+
+    if (!prefersReducedMotion) {
+        document.querySelectorAll("[data-tilt]").forEach((card) => {
+            if (!(card instanceof HTMLElement)) return;
+            card.addEventListener("mousemove", (event) => {
+                const rect = card.getBoundingClientRect();
+                const rx = ((event.clientY - rect.top) / rect.height - 0.5) * -7;
+                const ry = ((event.clientX - rect.left) / rect.width - 0.5) * 8;
+                card.style.animation = "none";
+                card.style.transform = `perspective(1000px) rotateX(${rx.toFixed(2)}deg) rotateY(${ry.toFixed(2)}deg)`;
+            });
+            card.addEventListener("mouseleave", () => {
+                card.style.transform = "";
+                card.style.animation = "";
+            });
+        });
+    }
+
+    // ------------------------------------------------------------------
     // Scroll Reveal Animations (Respects prefers-reduced-motion)
     // ------------------------------------------------------------------
     const revealEls = Array.from(document.querySelectorAll(".reveal"));
-    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (revealEls.length > 0) {
         if (prefersReducedMotion || !("IntersectionObserver" in window)) {
             revealEls.forEach((el) => el.classList.add("is-visible"));
@@ -256,38 +344,63 @@ document.addEventListener("DOMContentLoaded", () => {
         const innerR = 54;
 
         const total = stats.total_scans || 0;
+        const spamGrad = ctx.createLinearGradient(0, 0, w, h);
+        spamGrad.addColorStop(0, "#FF3D9A");
+        spamGrad.addColorStop(0.55, "#EC4899");
+        spamGrad.addColorStop(1, "#F43F5E");
+
+        const safeGrad = ctx.createLinearGradient(0, 0, w, h);
+        safeGrad.addColorStop(0, "#10B981");
+        safeGrad.addColorStop(1, "#00F5FF");
+
         const segments = total > 0
             ? [
-                { label: "Spam", value: stats.spam_detections, color: "#EF4444" },
-                { label: "Not Spam", value: stats.safe_detections, color: "#22C55E" },
+                { label: "Spam", value: stats.spam_detections, fill: spamGrad },
+                { label: "Not Spam", value: stats.safe_detections, fill: safeGrad },
             ]
-            : [{ label: "No Scans Yet", value: 1, color: "#1E2D4A" }];
+            : [{ label: "No Scans Yet", value: 1, fill: "#281C54" }];
 
         const sum = segments.reduce((acc, s) => acc + s.value, 0);
-        let start = -Math.PI / 2;
-        const arcs = [];
+        let arcs = [];
 
-        ctx.clearRect(0, 0, w, h);
-        segments.forEach((seg) => {
-            const sweep = (seg.value / sum) * Math.PI * 2;
-            const end = start + sweep;
-            ctx.beginPath();
-            ctx.arc(cx, cy, outerR, start, end);
-            ctx.arc(cx, cy, innerR, end, start, true);
-            ctx.closePath();
-            ctx.fillStyle = seg.color;
-            ctx.fill();
-            arcs.push({ ...seg, start, end });
-            start = end;
-        });
+        const drawFrame = (progress) => {
+            let start = -Math.PI / 2;
+            arcs = [];
+            ctx.clearRect(0, 0, w, h);
+            segments.forEach((seg) => {
+                const sweep = (seg.value / sum) * Math.PI * 2 * progress;
+                const end = start + sweep;
+                ctx.beginPath();
+                ctx.arc(cx, cy, outerR, start, end);
+                ctx.arc(cx, cy, innerR, end, start, true);
+                ctx.closePath();
+                ctx.fillStyle = seg.fill;
+                ctx.fill();
+                arcs.push({ ...seg, start, end });
+                start = end;
+            });
 
-        ctx.fillStyle = "#F8FAFC";
-        ctx.textAlign = "center";
-        ctx.font = "bold 24px Inter, Segoe UI, sans-serif";
-        ctx.fillText(String(total), cx, cy + 4);
-        ctx.fillStyle = "#94A3B8";
-        ctx.font = "12px Inter, Segoe UI, sans-serif";
-        ctx.fillText("Total Scans", cx, cy + 22);
+            ctx.fillStyle = "#F8FAFC";
+            ctx.textAlign = "center";
+            ctx.font = "bold 24px Inter, Segoe UI, sans-serif";
+            ctx.fillText(String(total), cx, cy + 4);
+            ctx.fillStyle = "#B4B9D6";
+            ctx.font = "12px Inter, Segoe UI, sans-serif";
+            ctx.fillText("Total Scans", cx, cy + 22);
+        };
+
+        if (prefersReducedMotion) {
+            drawFrame(1);
+        } else {
+            const animStart = performance.now();
+            const step = (now) => {
+                const t = Math.min(1, (now - animStart) / 650);
+                const eased = 1 - Math.pow(1 - t, 3);
+                drawFrame(eased);
+                if (t < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
+        }
 
         if (tooltip && total > 0) {
             canvas.addEventListener("mousemove", (event) => {
@@ -327,9 +440,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const h = canvas.height;
 
         const bars = [
-            { label: "Text Only", value: stats.text_scans || 0, color: "#3B82F6" },
-            { label: "Image Only", value: stats.image_scans || 0, color: "#22D3EE" },
-            { label: "Multimodal", value: stats.multimodal_scans || 0, color: "#8B5CF6" },
+            { label: "Text Only", value: stats.text_scans || 0, cTop: "#00F5FF", cBottom: "#3B82F6" },
+            { label: "Image Only", value: stats.image_scans || 0, cTop: "#C084FC", cBottom: "#7C3AED" },
+            { label: "Multimodal", value: stats.multimodal_scans || 0, cTop: "#FF3D9A", cBottom: "#A855F7" },
         ];
         const maxVal = Math.max(...bars.map((b) => b.value), 1);
         const padLeft = 36;
@@ -338,41 +451,62 @@ document.addEventListener("DOMContentLoaded", () => {
         const chartH = h - padBottom - padTop;
         const barWidth = 58;
         const gap = (w - padLeft - 20 - bars.length * barWidth) / (bars.length + 1);
-        const rects = [];
+        let rects = [];
 
-        ctx.clearRect(0, 0, w, h);
+        const drawBars = (progress) => {
+            rects = [];
+            ctx.clearRect(0, 0, w, h);
 
-        ctx.strokeStyle = "rgba(34, 211, 238, 0.14)";
-        ctx.lineWidth = 1;
-        for (let i = 0; i <= 4; i++) {
-            const y = padTop + (chartH / 4) * i;
-            ctx.beginPath();
-            ctx.moveTo(padLeft, y);
-            ctx.lineTo(w - 16, y);
-            ctx.stroke();
+            ctx.strokeStyle = "rgba(168, 85, 247, 0.2)";
+            ctx.lineWidth = 1;
+            for (let i = 0; i <= 4; i++) {
+                const y = padTop + (chartH / 4) * i;
+                ctx.beginPath();
+                ctx.moveTo(padLeft, y);
+                ctx.lineTo(w - 16, y);
+                ctx.stroke();
+            }
+
+            bars.forEach((bar, idx) => {
+                const x = padLeft + gap * (idx + 1) + barWidth * idx;
+                const fullH = bar.value > 0 ? Math.max((bar.value / maxVal) * chartH, 6) : 3;
+                const barH = fullH * progress;
+                const y = padTop + chartH - barH;
+
+                const grad = ctx.createLinearGradient(x, y, x, padTop + chartH);
+                grad.addColorStop(0, bar.cTop);
+                grad.addColorStop(1, bar.cBottom);
+
+                ctx.fillStyle = bar.value > 0 ? grad : "#281C54";
+                ctx.beginPath();
+                ctx.roundRect(x, y, barWidth, barH, [7, 7, 0, 0]);
+                ctx.fill();
+
+                ctx.fillStyle = "#F8FAFC";
+                ctx.font = "bold 12px Inter, Segoe UI, sans-serif";
+                ctx.textAlign = "center";
+                ctx.fillText(String(bar.value), x + barWidth / 2, y - 6);
+
+                ctx.fillStyle = "#B4B9D6";
+                ctx.font = "12px Inter, Segoe UI, sans-serif";
+                ctx.fillText(bar.label, x + barWidth / 2, h - 14);
+
+                rects.push({ ...bar, x, y, w: barWidth, h: barH });
+            });
+        };
+
+        if (prefersReducedMotion) {
+            drawBars(1);
+        } else {
+            const animStart = performance.now();
+            const step = (now) => {
+                const t = Math.min(1, (now - animStart) / 650);
+                const eased = 1 - Math.pow(1 - t, 3);
+                drawBars(eased);
+                if (t < 1) window.requestAnimationFrame(step);
+            };
+            window.requestAnimationFrame(step);
         }
-
-        bars.forEach((bar, idx) => {
-            const x = padLeft + gap * (idx + 1) + barWidth * idx;
-            const barH = bar.value > 0 ? Math.max((bar.value / maxVal) * chartH, 6) : 3;
-            const y = padTop + chartH - barH;
-
-            ctx.fillStyle = bar.value > 0 ? bar.color : "#1E2D4A";
-            ctx.beginPath();
-            ctx.roundRect(x, y, barWidth, barH, [6, 6, 0, 0]);
-            ctx.fill();
-
-            ctx.fillStyle = "#F8FAFC";
-            ctx.font = "bold 12px Inter, Segoe UI, sans-serif";
-            ctx.textAlign = "center";
-            ctx.fillText(String(bar.value), x + barWidth / 2, y - 6);
-
-            ctx.fillStyle = "#94A3B8";
-            ctx.font = "12px Inter, Segoe UI, sans-serif";
-            ctx.fillText(bar.label, x + barWidth / 2, h - 14);
-
-            rects.push({ ...bar, x, y, w: barWidth, h: barH });
-        });
 
         if (tooltip) {
             canvas.addEventListener("mousemove", (event) => {

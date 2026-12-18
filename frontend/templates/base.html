@@ -9,10 +9,11 @@
     <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css', v=asset_version) }}">
 </head>
 <body class="{{ 'has-sidebar' if current_user else '' }}">
+    <canvas id="cyber-particles" aria-hidden="true"></canvas>
     <div class="ambient-scene" aria-hidden="true">
         <div class="ambient-orb ambient-orb-cyan"></div>
         <div class="ambient-orb ambient-orb-purple"></div>
-        <div class="ambient-orb ambient-orb-blue"></div>
+        <div class="ambient-orb ambient-orb-pink"></div>
     </div>
 
     <a href="#main-content" class="skip-link">Skip to main content</a>
