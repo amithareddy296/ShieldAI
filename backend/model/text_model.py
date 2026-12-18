@@ -15,7 +15,7 @@ from sklearn.feature_extraction.text import TfidfVectorizer
 from sklearn.naive_bayes import MultinomialNB
 from sklearn.pipeline import FeatureUnion, Pipeline
 
-SPAM_PROBABILITY_THRESHOLD = 60.0
+SPAM_PROBABILITY_THRESHOLD = 50.0
 
 # Built-in starter dataset (label: 1 = Spam, 0 = Not Spam).
 # Includes spam examples alongside everyday greetings, casual texts,
@@ -172,18 +172,21 @@ MONEY_PATTERN = re.compile(r"(\$\s?\d+|\b\d[\d,]*\s?(usd|dollars|rs|inr|rupees|e
 
 
 def _train_starter_model() -> Pipeline:
-    """Train a word + character n-gram TF-IDF + Multinomial Naive Bayes pipeline."""
+    """Train a calibrated word + character L2 TF-IDF + Multinomial Naive Bayes pipeline."""
     texts = [text for text, _ in STARTER_DATASET]
     labels = [label for _, label in STARTER_DATASET]
 
-    features = FeatureUnion([
-        ("word_tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True, norm=None)),
-        ("char_tfidf", TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, norm=None)),
-    ])
+    features = FeatureUnion(
+        [
+            ("word_tfidf", TfidfVectorizer(lowercase=True, ngram_range=(1, 2), sublinear_tf=True, norm="l2")),
+            ("char_tfidf", TfidfVectorizer(lowercase=True, analyzer="char_wb", ngram_range=(3, 5), sublinear_tf=True, norm="l2")),
+        ],
+        transformer_weights={"word_tfidf": 0.65, "char_tfidf": 0.35},
+    )
 
     pipeline = Pipeline([
         ("features", features),
-        ("classifier", MultinomialNB(alpha=0.2)),
+        ("classifier", MultinomialNB(alpha=0.45, fit_prior=False)),
     ])
     pipeline.fit(texts, labels)
     return pipeline
@@ -204,9 +207,8 @@ def get_text_model_info() -> dict[str, Any]:
         "ham_samples": ham_count,
         "note": (
             f"Trained at startup on a built-in starter dataset of {len(STARTER_DATASET)} "
-            f"labeled messages ({spam_count} spam, {ham_count} not spam). "
-            f"Messages require >= {SPAM_PROBABILITY_THRESHOLD:.0f}% spam probability to be flagged as Spam; "
-            "accuracy will improve further when retrained on a larger corpus."
+            f"labeled messages ({spam_count} spam, {ham_count} not spam) using L2-normalized "
+            f"TF-IDF features and Multinomial Naive Bayes (>{SPAM_PROBABILITY_THRESHOLD:.0f}% threshold)."
         ),
     }
 
@@ -265,23 +267,27 @@ def analyze_text(text: str) -> dict[str, Any]:
         raise ValueError("Message is too long (maximum 10,000 characters).")
 
     probabilities = _TEXT_PIPELINE.predict_proba([cleaned])[0]
-    ham_prob = float(probabilities[0]) * 100.0
-    spam_prob = float(probabilities[1]) * 100.0
+    spam_pct = round(float(probabilities[1]) * 100.0, 1)
+    ham_pct = round(100.0 - spam_pct, 1)
 
-    # Require higher confidence before flagging Spam so unseen/neutral ties default to Not Spam.
-    is_spam = spam_prob >= SPAM_PROBABILITY_THRESHOLD
+    # Strict > 50.0% prevents neutral 50/50 ties from being flagged as Spam
+    is_spam = spam_pct > SPAM_PROBABILITY_THRESHOLD
     label = "Spam" if is_spam else "Not Spam"
-    confidence = round(spam_prob if is_spam else ham_prob, 1)
+    prediction_confidence = spam_pct if is_spam else ham_pct
 
     return {
         "modality": "Text",
         "label": label,
         "is_spam": is_spam,
-        "confidence": confidence,
-        "confidence_label": "ML Model Confidence",
-        "spam_probability": round(spam_prob, 1),
-        "ham_probability": round(ham_prob, 1),
+        "confidence": prediction_confidence,
+        "prediction_confidence": prediction_confidence,
+        "confidence_label": "Prediction Confidence",
+        "spam_probability": spam_pct,
+        "ham_probability": ham_pct,
+        "non_spam_probability": ham_pct,
+        "probability_supported": True,
+        "confidence_note": None,
         "signals": _extract_text_signals(cleaned),
-        "method": "Trained Starter ML Model (Word+Char TF-IDF + Multinomial Naive Bayes)",
+        "method": "Trained Starter ML Model (L2 TF-IDF + Multinomial Naive Bayes)",
         "model_note": get_text_model_info()["note"],
     }

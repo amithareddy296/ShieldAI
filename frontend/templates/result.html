@@ -39,25 +39,42 @@
         </div>
         {% endif %}
     </div>
+    {% if overall.confidence_note %}
+    <div class="model-disclaimer">
+        <strong>Probability &amp; Confidence Notice:</strong> {{ overall.confidence_note }}
+    </div>
+    {% endif %}
 </section>
 
 <!-- Key Scan Metadata Strip -->
 <section class="result-meta-strip" aria-label="Scan summary metadata">
     <div class="result-meta-item">
-        <span>Verdict</span>
-        <strong>{{ overall.label }}</strong>
+        <span>Verdict &amp; Risk</span>
+        <strong>{{ overall.label }} &middot; {{ overall.risk_level or ('High Risk' if overall.is_spam else 'Low Risk') }}</strong>
     </div>
     <div class="result-meta-item">
-        <span>Risk Level</span>
-        <strong>{{ overall.risk_level or ('High Risk' if overall.is_spam else 'Low Risk') }}</strong>
+        <span>Prediction Confidence</span>
+        <strong>
+            {% if overall.prediction_confidence is not none %}
+                {{ overall.prediction_confidence }}%
+            {% else %}
+                Unavailable (Heuristic Only)
+            {% endif %}
+        </strong>
     </div>
     <div class="result-meta-item">
-        <span>Input Type</span>
-        <strong>{{ scan_record.modality if scan_record else overall.mode_label }}</strong>
+        <span>Spam / Non-Spam Prob.</span>
+        <strong>
+            {% if overall.spam_probability is not none and overall.non_spam_probability is not none %}
+                {{ overall.spam_probability }}% / {{ overall.non_spam_probability }}%
+            {% else %}
+                Heuristic Risk: {{ overall.heuristic_score }}%
+            {% endif %}
+        </strong>
     </div>
     <div class="result-meta-item">
-        <span>Scan Date &amp; Time</span>
-        <strong>{{ scan_record.created_at if scan_record else 'Just now' }}</strong>
+        <span>Input Type &amp; Time</span>
+        <strong>{{ scan_record.modality if scan_record else overall.mode_label }} &middot; {{ scan_record.created_at if scan_record else 'Just now' }}</strong>
     </div>
 </section>
 
@@ -75,7 +92,7 @@
             </span>
         </div>
 
-        {% set display_score = item.confidence if item.confidence is not none else item.heuristic_score %}
+        {% set display_score = item.prediction_confidence if item.prediction_confidence is not none else (item.confidence if item.confidence is not none else item.heuristic_score) %}
         {% if display_score is not none %}
         <div class="meter-block">
             <div class="meter-header">
@@ -104,11 +121,11 @@
             </div>
             <div class="dist-row">
                 <div class="dist-labels">
-                    <span>Not Spam Probability</span>
-                    <strong>{{ item.ham_probability }}%</strong>
+                    <span>Non-Spam Probability</span>
+                    <strong>{{ item.non_spam_probability if item.non_spam_probability is not none else item.ham_probability }}%</strong>
                 </div>
                 <div class="progress-track">
-                    <div class="progress-fill fill-safe" data-width="{{ item.ham_probability }}"></div>
+                    <div class="progress-fill fill-safe" data-width="{{ item.non_spam_probability if item.non_spam_probability is not none else item.ham_probability }}"></div>
                 </div>
             </div>
         </div>
@@ -120,6 +137,11 @@
         {% endif %}
 
         {% if item.modality == 'Image' %}
+        {% if item.confidence_note %}
+        <div class="model-disclaimer">
+            <strong>Confidence Estimate:</strong> {{ item.confidence_note }}
+        </div>
+        {% endif %}
         <div class="image-result-meta">
             <span><strong>File:</strong> {{ item.filename }}</span>
             <span><strong>Dimensions:</strong> {{ item.dimensions }}</span>

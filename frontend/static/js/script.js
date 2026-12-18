@@ -746,10 +746,19 @@ document.addEventListener("DOMContentLoaded", () => {
                 const isSpam = Boolean(item.is_spam);
                 const statusClass = isSpam ? "status-spam" : "status-safe";
                 const fillClass = isSpam ? "fill-spam" : "fill-safe";
-                const score = item.confidence !== null ? item.confidence : item.heuristic_score;
+                const score =
+                    item.prediction_confidence !== null && item.prediction_confidence !== undefined
+                        ? item.prediction_confidence
+                        : (item.confidence !== null && item.confidence !== undefined
+                            ? item.confidence
+                            : item.heuristic_score);
 
                 let extraHtml = "";
                 if (item.modality === "Text") {
+                    const nonSpamProb =
+                        item.non_spam_probability !== null && item.non_spam_probability !== undefined
+                            ? item.non_spam_probability
+                            : item.ham_probability;
                     extraHtml = `
                         <div class="prob-bars">
                             <div class="dist-row">
@@ -763,11 +772,11 @@ document.addEventListener("DOMContentLoaded", () => {
                             </div>
                             <div class="dist-row">
                                 <div class="dist-labels">
-                                    <span>Not Spam Probability</span>
-                                    <strong>${escapeHtml(item.ham_probability)}%</strong>
+                                    <span>Non-Spam Probability</span>
+                                    <strong>${escapeHtml(nonSpamProb)}%</strong>
                                 </div>
                                 <div class="progress-track">
-                                    <div class="progress-fill fill-safe" style="width: ${Number(item.ham_probability)}%;"></div>
+                                    <div class="progress-fill fill-safe" style="width: ${Number(nonSpamProb)}%;"></div>
                                 </div>
                             </div>
                         </div>
@@ -780,7 +789,11 @@ document.addEventListener("DOMContentLoaded", () => {
                     const imgHtml = imagePreview
                         ? `<div class="result-image-wrap"><img src="${imagePreview}" alt="Analyzed upload preview"></div>`
                         : "";
+                    const noteHtml = item.confidence_note
+                        ? `<div class="model-disclaimer"><strong>Confidence Estimate:</strong> ${escapeHtml(item.confidence_note)}</div>`
+                        : "";
                     extraHtml = `
+                        ${noteHtml}
                         <div class="image-result-meta">
                             <span><strong>File:</strong> ${escapeHtml(item.filename)}</span>
                             <span><strong>Dimensions:</strong> ${escapeHtml(item.dimensions)}</span>
@@ -834,6 +847,25 @@ document.addEventListener("DOMContentLoaded", () => {
                 </div>`
                 : "";
 
+        const overallConfText =
+            overall.prediction_confidence !== null && overall.prediction_confidence !== undefined
+                ? `${escapeHtml(overall.prediction_confidence)}%`
+                : "Unavailable (Heuristic Only)";
+
+        const overallNonSpam =
+            overall.non_spam_probability !== null && overall.non_spam_probability !== undefined
+                ? overall.non_spam_probability
+                : overall.ham_probability;
+
+        const overallProbText =
+            overall.spam_probability !== null && overall.spam_probability !== undefined && overallNonSpam !== null && overallNonSpam !== undefined
+                ? `${escapeHtml(overall.spam_probability)}% / ${escapeHtml(overallNonSpam)}%`
+                : `Heuristic Risk: ${escapeHtml(overall.heuristic_score ?? overall.primary_score)}%`;
+
+        const overallNoteHtml = overall.confidence_note
+            ? `<div class="model-disclaimer"><strong>Probability &amp; Confidence Notice:</strong> ${escapeHtml(overall.confidence_note)}</div>`
+            : "";
+
         liveResultSection.innerHTML = `
             <div class="section-header">
                 <div>
@@ -854,23 +886,24 @@ document.addEventListener("DOMContentLoaded", () => {
                     </div>
                     ${scoreBoxHtml}
                 </div>
+                ${overallNoteHtml}
             </div>
             <div class="result-meta-strip">
                 <div class="result-meta-item">
-                    <span>Verdict</span>
-                    <strong>${escapeHtml(overall.label)}</strong>
+                    <span>Verdict &amp; Risk</span>
+                    <strong>${escapeHtml(overall.label)} &middot; ${escapeHtml(riskLevelLabel)}</strong>
                 </div>
                 <div class="result-meta-item">
-                    <span>Risk Level</span>
-                    <strong>${escapeHtml(riskLevelLabel)}</strong>
+                    <span>Prediction Confidence</span>
+                    <strong>${overallConfText}</strong>
                 </div>
                 <div class="result-meta-item">
-                    <span>Input Type</span>
-                    <strong>${escapeHtml(record.modality)}</strong>
+                    <span>Spam / Non-Spam Prob.</span>
+                    <strong>${overallProbText}</strong>
                 </div>
                 <div class="result-meta-item">
-                    <span>Scan Date &amp; Time</span>
-                    <strong>${escapeHtml(record.created_at)}</strong>
+                    <span>Input Type &amp; Time</span>
+                    <strong>${escapeHtml(record.modality)} &middot; ${escapeHtml(record.created_at)}</strong>
                 </div>
             </div>
             <div class="results-grid">${cardsHtml}</div>

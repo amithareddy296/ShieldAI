@@ -189,10 +189,20 @@ def analyze_image(image_bytes: bytes, filename: str = "uploaded_image") -> dict[
         "format": img_format,
         "label": label,
         "is_spam": is_spam,
-        # Honest reporting: heuristic risk score is shown instead of fake AI probability
+        # Honest reporting: rule-based heuristics do not invent an AI probability confidence
         "confidence": None,
+        "prediction_confidence": None,
+        "spam_probability": None,
+        "ham_probability": None,
+        "non_spam_probability": None,
+        "probability_supported": False,
         "heuristic_score": risk_score,
         "confidence_label": "Visual Heuristic Risk Score",
+        "confidence_note": (
+            "Reliable probability and prediction confidence estimates are not available for image "
+            "analysis because no trained vision ML model is loaded; showing rule-based Visual "
+            "Heuristic Risk Score instead."
+        ),
         "signals": signals,
         "method": "Visual Heuristic Analysis (Pillow + NumPy — Not a Trained AI Vision Model)",
         "model_note": get_image_model_info()["note"],

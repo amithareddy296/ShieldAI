@@ -291,15 +291,12 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
 
     if len(results) == 1:
         single = results[0]
-        score_value = (
-            single["confidence"]
-            if single["confidence"] is not None
-            else single["heuristic_score"]
-        )
+        is_image = single["modality"] == "Image"
+        score_value = single["heuristic_score"] if is_image else single["confidence"]
         risk_level, risk_tone = _derive_risk_meta(
             single["is_spam"],
             score_value,
-            is_heuristic=single["modality"] == "Image",
+            is_heuristic=is_image,
         )
         return {
             "label": single["label"],
@@ -307,6 +304,14 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
             "mode_label": f"{single['modality']} Only",
             "primary_score": score_value,
             "primary_score_label": single["confidence_label"],
+            "confidence": None if is_image else single["confidence"],
+            "prediction_confidence": None if is_image else single["confidence"],
+            "spam_probability": None if is_image else single["spam_probability"],
+            "ham_probability": None if is_image else single["ham_probability"],
+            "non_spam_probability": None if is_image else single["ham_probability"],
+            "heuristic_score": single.get("heuristic_score"),
+            "probability_supported": not is_image,
+            "confidence_note": single.get("confidence_note"),
             "risk_level": risk_level,
             "risk_tone": risk_tone,
             "summary": (
@@ -316,18 +321,29 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
             ),
         }
 
+    text_item = next((item for item in results if item["modality"] == "Text"), None)
+    image_item = next((item for item in results if item["modality"] == "Image"), None)
+    text_conf = text_item["confidence"] if text_item else None
+    image_score = image_item["heuristic_score"] if image_item else None
+
+    if any_spam and text_item and not text_item["is_spam"] and image_score is not None:
+        primary_score = image_score
+        primary_label = "Image Heuristic Risk Score"
+        risk_basis = image_score
+    elif text_conf is not None:
+        primary_score = text_conf
+        primary_label = "Text Prediction Confidence"
+        risk_basis = text_item["spam_probability"] if text_item else text_conf
+    else:
+        primary_score = image_score
+        primary_label = "Visual Heuristic Risk Score"
+        risk_basis = image_score
+
+    if image_score is not None and text_item is not None:
+        risk_basis = max(text_item["spam_probability"], image_score)
+
+    risk_level, risk_tone = _derive_risk_meta(any_spam, risk_basis, is_heuristic=True)
     flagged = [item["modality"] for item in results if item["is_spam"]]
-    scores = [
-        item["confidence"] if item["confidence"] is not None else item["heuristic_score"]
-        for item in results
-    ]
-    highest_score = max(scores) if scores else None
-    risk_scores = [
-        item["spam_probability"] if item["modality"] == "Text" else item["heuristic_score"]
-        for item in results
-    ]
-    peak_risk = max(risk_scores) if risk_scores else highest_score
-    risk_level, risk_tone = _derive_risk_meta(any_spam, peak_risk, is_heuristic=True)
     summary = (
         f"Spam indicators detected in: {', '.join(flagged)}."
         if any_spam
@@ -337,8 +353,20 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
         "label": "Spam" if any_spam else "Not Spam",
         "is_spam": any_spam,
         "mode_label": f"Multimodal ({' + '.join(modalities)})",
-        "primary_score": highest_score,
-        "primary_score_label": "Peak Modality Risk / Confidence",
+        "primary_score": primary_score,
+        "primary_score_label": primary_label,
+        "confidence": text_conf,
+        "prediction_confidence": text_conf,
+        "spam_probability": text_item["spam_probability"] if text_item else None,
+        "ham_probability": text_item["ham_probability"] if text_item else None,
+        "non_spam_probability": text_item["ham_probability"] if text_item else None,
+        "heuristic_score": image_score,
+        "probability_supported": text_item is not None,
+        "confidence_note": (
+            "Text probabilities and prediction confidence come from the trained ML classifier; "
+            "the image channel reports a rule-based Visual Heuristic Risk Score because no "
+            "probabilistic AI vision model is loaded."
+        ),
         "risk_level": risk_level,
         "risk_tone": risk_tone,
         "summary": summary,
@@ -817,10 +845,20 @@ def history_detail(scan_id: int):
         abort(404)
 
     is_spam = record["prediction"] == "Spam"
+    is_image_only = record["modality"] == "Image Only"
+    has_text_probs = record["spam_probability"] is not None and record["ham_probability"] is not None
+    text_spam_prob = float(record["spam_probability"]) if record["spam_probability"] is not None else None
+    text_ham_prob = float(record["ham_probability"]) if record["ham_probability"] is not None else None
+    text_conf = (
+        round(text_spam_prob if text_spam_prob > SPAM_PROBABILITY_THRESHOLD else text_ham_prob, 1)
+        if text_spam_prob is not None and text_ham_prob is not None
+        else None
+    )
+
     risk_level, risk_tone = _derive_risk_meta(
         is_spam,
         record["confidence_score"],
-        is_heuristic=record["modality"] == "Image Only",
+        is_heuristic=is_image_only,
     )
     overall = {
         "label": record["prediction"],
@@ -828,7 +866,23 @@ def history_detail(scan_id: int):
         "mode_label": record["modality"],
         "primary_score": record["confidence_score"],
         "primary_score_label": (
-            "Heuristic Risk Score" if record["modality"] == "Image Only" else "ML Confidence / Risk"
+            "Visual Heuristic Risk Score" if is_image_only else "Prediction Confidence"
+        ),
+        "confidence": None if is_image_only else text_conf,
+        "prediction_confidence": None if is_image_only else text_conf,
+        "spam_probability": text_spam_prob if has_text_probs else None,
+        "ham_probability": text_ham_prob if has_text_probs else None,
+        "non_spam_probability": text_ham_prob if has_text_probs else None,
+        "heuristic_score": record["confidence_score"] if is_image_only else None,
+        "probability_supported": not is_image_only and has_text_probs,
+        "confidence_note": (
+            get_image_model_info()["note"]
+            if is_image_only
+            else (
+                "Text probabilities reflect the ML classifier; image inspection uses visual heuristics."
+                if record["modality"] == "Multimodal"
+                else None
+            )
         ),
         "risk_level": risk_level,
         "risk_tone": risk_tone,
@@ -841,15 +895,20 @@ def history_detail(scan_id: int):
 
     synthetic_results: list[dict[str, Any]] = []
     if record["submitted_text"]:
+        text_is_spam = (text_spam_prob or 0.0) > SPAM_PROBABILITY_THRESHOLD
         synthetic_results.append({
             "modality": "Text",
-            "method": "Trained Starter ML Model (TF-IDF + Multinomial Naive Bayes)",
-            "label": "Spam" if (record["spam_probability"] or 0) >= SPAM_PROBABILITY_THRESHOLD else "Not Spam",
-            "is_spam": (record["spam_probability"] or 0) >= SPAM_PROBABILITY_THRESHOLD,
-            "confidence": record["confidence_score"],
-            "confidence_label": "ML Model Confidence",
-            "spam_probability": record["spam_probability"] or 0.0,
-            "ham_probability": record["ham_probability"] or 0.0,
+            "method": "Trained Starter ML Model (L2 TF-IDF + Multinomial Naive Bayes)",
+            "label": "Spam" if text_is_spam else "Not Spam",
+            "is_spam": text_is_spam,
+            "confidence": text_conf,
+            "prediction_confidence": text_conf,
+            "confidence_label": "Prediction Confidence",
+            "spam_probability": text_spam_prob if text_spam_prob is not None else 0.0,
+            "ham_probability": text_ham_prob if text_ham_prob is not None else 0.0,
+            "non_spam_probability": text_ham_prob if text_ham_prob is not None else 0.0,
+            "probability_supported": has_text_probs,
+            "confidence_note": None,
             "input_preview": record["submitted_text"],
             "signals": [s for s in record["signals"] if s.startswith("[Text]")] or record["signals"],
             "model_note": get_text_model_info()["note"],
@@ -861,8 +920,18 @@ def history_detail(scan_id: int):
             "label": record["prediction"],
             "is_spam": is_spam,
             "confidence": None,
+            "prediction_confidence": None,
+            "spam_probability": None,
+            "ham_probability": None,
+            "non_spam_probability": None,
+            "probability_supported": False,
             "heuristic_score": record["confidence_score"] or 0.0,
             "confidence_label": "Visual Heuristic Risk Score",
+            "confidence_note": (
+                "Reliable probability and prediction confidence estimates are not available for image "
+                "analysis because no trained vision ML model is loaded; showing rule-based Visual "
+                "Heuristic Risk Score instead."
+            ),
             "filename": record["image_filename"],
             "dimensions": "Saved in history",
             "format": record["image_filename"].rsplit(".", 1)[-1].upper() if "." in record["image_filename"] else "IMG",
