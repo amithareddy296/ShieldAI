@@ -849,8 +849,8 @@ h1, h2, h3, h4 { margin-top: 0; letter-spacing: -0.025em; color: var(--text-whit
     opacity: 0.45;
     animation: borderFlow 7s ease infinite alternate;
     pointer-events: none;
-    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     -webkit-mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
+    mask: linear-gradient(#fff 0 0) content-box, linear-gradient(#fff 0 0);
     padding: 1.5px;
     -webkit-mask-composite: xor;
     mask-composite: exclude;
