@@ -15,6 +15,7 @@ import os
 import re
 import secrets
 import sys
+import threading
 from typing import Any
 from urllib.parse import urlparse
 
@@ -39,6 +40,7 @@ from flask import (
 from PIL import Image, ImageOps
 from werkzeug.datastructures import FileStorage
 from werkzeug.exceptions import RequestEntityTooLarge
+from werkzeug.middleware.proxy_fix import ProxyFix
 from werkzeug.security import check_password_hash, generate_password_hash
 from werkzeug.utils import secure_filename
 
@@ -69,8 +71,13 @@ app = Flask(
     template_folder=os.path.join(FRONTEND_DIR, "templates"),
     static_folder=os.path.join(FRONTEND_DIR, "static"),
 )
+app.wsgi_app = ProxyFix(app.wsgi_app, x_for=1, x_proto=1, x_host=1)
 app.config.update(
-    SECRET_KEY=os.environ.get("SHIELDAI_SECRET_KEY") or secrets.token_hex(32),
+    SECRET_KEY=(
+        os.environ.get("SHIELDAI_SECRET_KEY")
+        or os.environ.get("SECRET_KEY")
+        or secrets.token_hex(32)
+    ),
     DATABASE=os.environ.get("SHIELDAI_DB_PATH") or os.environ.get("DATABASE_URL") or db.DEFAULT_DB_PATH,
     MAX_CONTENT_LENGTH=MAX_UPLOAD_BYTES,
     SESSION_COOKIE_HTTPONLY=True,
@@ -88,6 +95,7 @@ def _db_path() -> str:
 
 
 _initialized_db_targets: set[str] = set()
+_db_init_lock = threading.Lock()
 
 
 def _ensure_db_initialized(db_path: str | None = None) -> None:
@@ -95,8 +103,11 @@ def _ensure_db_initialized(db_path: str | None = None) -> None:
     target = db_path or _db_path()
     if target in _initialized_db_targets:
         return
-    db.init_db(target)
-    _initialized_db_targets.add(target)
+    with _db_init_lock:
+        if target in _initialized_db_targets:
+            return
+        db.init_db(target)
+        _initialized_db_targets.add(target)
 
 
 # Initialize database tables on module startup without crashing if DB is warming up
@@ -561,7 +572,14 @@ def register():
             ), 409
 
         password_hash = generate_password_hash(password)
-        user = db.create_user(username, email, password_hash, db_path=_db_path())
+        try:
+            user = db.create_user(username, email, password_hash, db_path=_db_path())
+        except db.DuplicateEmailError:
+            return render_template(
+                "register.html",
+                error="An account with this email already exists. Please log in instead.",
+                form_data=form_data,
+            ), 409
 
         csrf_token = generate_csrf_token()
         session.clear()
@@ -922,7 +940,14 @@ def profile():
                 stats=stats,
             ), 409
 
-        updated_user = db.update_user_profile(g.user["id"], username, email, db_path=_db_path())
+        try:
+            updated_user = db.update_user_profile(g.user["id"], username, email, db_path=_db_path())
+        except db.DuplicateEmailError:
+            return render_template(
+                "profile.html",
+                error="Another account is already using that email address.",
+                stats=stats,
+            ), 409
         if updated_user is not None:
             g.user = updated_user
         flash("Your profile has been updated.", "success")

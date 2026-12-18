@@ -19,6 +19,10 @@ PROJECT_ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 DEFAULT_DB_PATH = os.path.join(PROJECT_ROOT, "shieldai.db")
 
 
+class DuplicateEmailError(ValueError):
+    """Raised when attempting to store an email address already in use."""
+
+
 def _resolve_db_target(db_path: str | None = None) -> str:
     """Resolve the active database path or PostgreSQL connection URL."""
     target = (
@@ -26,7 +30,7 @@ def _resolve_db_target(db_path: str | None = None) -> str:
         or os.environ.get("SHIELDAI_DB_PATH")
         or os.environ.get("DATABASE_URL")
         or DEFAULT_DB_PATH
-    )
+    ).strip()
     if target.startswith("postgres://"):
         return "postgresql://" + target[len("postgres://"):]
     return target
@@ -176,6 +180,13 @@ def _utc_timestamp() -> str:
 # User Operations
 # ---------------------------------------------------------------------------
 
+def _is_unique_violation(exc: Exception) -> bool:
+    """Return True if a SQLite or PostgreSQL exception is a uniqueness violation."""
+    if isinstance(exc, sqlite3.IntegrityError):
+        return "unique" in str(exc).lower()
+    return exc.__class__.__name__ == "UniqueViolation" or "unique" in str(exc).lower()
+
+
 def create_user(
     username: str,
     email: str,
@@ -186,44 +197,37 @@ def create_user(
     normalized_email = email.strip().lower()
     created_at = _utc_timestamp()
     with get_connection(db_path) as (conn, is_pg):
-        if is_pg:
-            cur = _exec(
-                conn,
-                is_pg,
-                """
-                INSERT INTO users (username, email, password_hash, created_at)
-                VALUES (?, ?, ?, ?)
-                RETURNING id;
-                """,
-                (username.strip(), normalized_email, password_hash, created_at),
-            )
-            created_row = cur.fetchone()
-            user_id = created_row["id"] if created_row else None
-            conn.execute(
-                """
-                CREATE TABLE IF NOT EXISTS contact_messages (
-                    id SERIAL PRIMARY KEY,
-                    user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
-                    name TEXT NOT NULL,
-                    email TEXT NOT NULL,
-                    subject TEXT NOT NULL,
-                    message TEXT NOT NULL,
-                    created_at TEXT NOT NULL
-                );
-                """
-            )
-        else:
-            cur = _exec(
-                conn,
-                is_pg,
-                """
-                INSERT INTO users (username, email, password_hash, created_at)
-                VALUES (?, ?, ?, ?);
-                """,
-                (username.strip(), normalized_email, password_hash, created_at),
-            )
-            user_id = cur.lastrowid
-        conn.commit()
+        try:
+            if is_pg:
+                cur = _exec(
+                    conn,
+                    is_pg,
+                    """
+                    INSERT INTO users (username, email, password_hash, created_at)
+                    VALUES (?, ?, ?, ?)
+                    RETURNING id;
+                    """,
+                    (username.strip(), normalized_email, password_hash, created_at),
+                )
+                created_row = cur.fetchone()
+                user_id = created_row["id"] if created_row else None
+            else:
+                cur = _exec(
+                    conn,
+                    is_pg,
+                    """
+                    INSERT INTO users (username, email, password_hash, created_at)
+                    VALUES (?, ?, ?, ?);
+                    """,
+                    (username.strip(), normalized_email, password_hash, created_at),
+                )
+                user_id = cur.lastrowid
+            conn.commit()
+        except Exception as exc:
+            conn.rollback()
+            if _is_unique_violation(exc):
+                raise DuplicateEmailError("An account with this email already exists.") from exc
+            raise
 
         row = _exec(
             conn,
@@ -295,17 +299,23 @@ def update_user_profile(
     """Update username and email for an existing user."""
     normalized_email = email.strip().lower()
     with get_connection(db_path) as (conn, is_pg):
-        _exec(
-            conn,
-            is_pg,
-            """
-            UPDATE users
-            SET username = ?, email = ?
-            WHERE id = ?;
-            """,
-            (username.strip(), normalized_email, user_id),
-        )
-        conn.commit()
+        try:
+            _exec(
+                conn,
+                is_pg,
+                """
+                UPDATE users
+                SET username = ?, email = ?
+                WHERE id = ?;
+                """,
+                (username.strip(), normalized_email, user_id),
+            )
+            conn.commit()
+        except Exception as exc:
+            conn.rollback()
+            if _is_unique_violation(exc):
+                raise DuplicateEmailError("Another account is already using that email address.") from exc
+            raise
     return get_user_by_id(user_id, db_path=db_path)
 
 
