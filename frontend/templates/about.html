@@ -1,0 +1,81 @@
+{% extends "base.html" %}
+
+{% block title %}About — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">About ShieldAI</span>
+        <h1>Transparent <span class="gradient-text">Multimodal Spam Intelligence</span></h1>
+        <p class="hero-subtitle">
+            ShieldAI is a Python and Flask cybersecurity web platform built to detect spam across text,
+            images, and combined multimodal submissions without fabricated scores or opaque black-box claims.
+        </p>
+    </div>
+    <a href="{{ url_for('scanner') }}" class="btn-primary">Try the Scanner</a>
+</section>
+
+<section class="grid-2" aria-label="Mission and platform overview">
+    <article class="glass-card card-hover-lift">
+        <span class="info-tag tag-ml">Mission &amp; Purpose</span>
+        <h2>Practical Defense Against Everyday Spam</h2>
+        <p class="hero-subtitle">
+            Modern phishing and spam campaigns rarely stay confined to plain text. Attackers combine
+            urgent copy, suspicious links, and high-contrast promotional screenshots or QR banners.
+            ShieldAI brings text classification and visual inspection into one accessible workspace.
+        </p>
+    </article>
+
+    <article class="glass-card card-hover-lift">
+        <span class="info-tag tag-privacy">Honest Reporting</span>
+        <h2>Built for Clarity &amp; Verification</h2>
+        <p class="hero-subtitle">
+            Every verdict displays the exact detection reasons produced by the backend pipeline—clearly
+            distinguishing trained scikit-learn probability outputs from visual heuristic risk scores.
+        </p>
+    </article>
+</section>
+
+<section class="section-block" aria-labelledby="about-engines-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Architecture</span>
+            <h2 id="about-engines-heading">How ShieldAI Analyzes Content</h2>
+        </div>
+    </div>
+
+    <div class="grid-3">
+        <article class="info-card">
+            <span class="info-tag tag-ml">Text Pipeline</span>
+            <h3>{{ text_model_info.name }}</h3>
+            <p>{{ text_model_info.note }}</p>
+        </article>
+
+        <article class="info-card">
+            <span class="info-tag tag-heuristic">Image Pipeline</span>
+            <h3>{{ image_model_info.name }}</h3>
+            <p>{{ image_model_info.note }}</p>
+        </article>
+
+        <article class="info-card">
+            <span class="info-tag tag-privacy">Security Controls</span>
+            <h3>Protected Persistence</h3>
+            <p>
+                Authentication uses salted Werkzeug password hashes, CSRF tokens protect all forms and
+                JSON mutation endpoints, and {{ platform_stats.total_scans }} total scans are tracked with user-level isolation.
+            </p>
+        </article>
+    </div>
+</section>
+
+<section class="cta-banner">
+    <div>
+        <h2>Have questions or feedback about ShieldAI?</h2>
+        <p>Reach out through our contact form or jump straight into the detection workspace.</p>
+    </div>
+    <div class="nav-actions">
+        <a href="{{ url_for('contact') }}" class="btn-primary">Contact Us</a>
+        <a href="{{ url_for('landing') }}" class="btn-secondary">Back Home</a>
+    </div>
+</section>
+{% endblock %}

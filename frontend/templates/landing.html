@@ -1,75 +1,277 @@
 {% extends "base.html" %}
 
-{% block title %}ShieldAI — AI-Powered Multimodal Spam Detection{% endblock %}
+{% block title %}ShieldAI — Your Digital World. Protected by Intelligence.{% endblock %}
 
 {% block content %}
-<section class="landing-hero">
-    <div class="hero-pill">
-        <span class="pulse-ring" aria-hidden="true"></span>
-        Full-Stack Cybersecurity Defense
-    </div>
-    <h1>Detect Phishing Text &amp; Suspicious Images with <span class="gradient-text">ShieldAI</span></h1>
-    <p class="hero-subtitle">
-        A beginner-friendly, full-stack multimodal spam detection platform combining scikit-learn
-        text classification, visual heuristic image inspection, and private per-user SQLite scan tracking.
-    </p>
-    <div class="hero-cta">
-        {% if current_user %}
-            <a href="{{ url_for('dashboard') }}" class="btn-primary">Open Dashboard</a>
-            <a href="{{ url_for('scanner') }}" class="btn-secondary">Launch Spam Scanner</a>
-        {% else %}
-            <a href="{{ url_for('register') }}" class="btn-primary">Create Free Account</a>
-            <a href="{{ url_for('login') }}" class="btn-secondary">Sign In</a>
-        {% endif %}
-    </div>
-</section>
+<!-- Hero Section -->
+<section class="hero-grid" aria-labelledby="hero-heading">
+    <div class="hero-copy">
+        <div class="hero-pill">
+            <span class="pulse-ring" aria-hidden="true"></span>
+            AI-POWERED CYBERSECURITY
+        </div>
 
-<section class="feature-grid" id="features" aria-label="Core platform capabilities">
-    <article class="glass-card">
-        <div class="feature-icon" aria-hidden="true">💬</div>
-        <h3>Text Only Detection</h3>
-        <p>Evaluates SMS, emails, and chat payloads using a trained TF-IDF + Multinomial Naive Bayes classifier with probability bars.</p>
-    </article>
+        <h1 id="hero-heading" class="hero-title">
+            Your Digital World. <span class="gradient-text">Protected by Intelligence.</span>
+        </h1>
 
-    <article class="glass-card">
-        <div class="feature-icon" aria-hidden="true">🖼️</div>
-        <h3>Image Only Inspection</h3>
-        <p>Validates uploaded PNG/JPG/WEBP/GIF/BMP images securely and inspects promotional contrast, QR patterns, and color cues.</p>
-    </article>
+        <p class="hero-subtitle">
+            ShieldAI inspects suspicious SMS, phishing emails, and deceptive promotional images
+            through machine learning text classification, visual heuristic scoring, and multimodal fusion
+            inside an isolated user security workspace.
+        </p>
 
-    <article class="glass-card">
-        <div class="feature-icon" aria-hidden="true">⚡</div>
-        <h3>Multimodal Fusion</h3>
-        <p>Scan suspicious text alongside an attached screenshot or banner image in one unified request with combined verdicts.</p>
-    </article>
+        <div class="hero-cta">
+            <a href="{{ url_for('scanner') if current_user else url_for('register') }}" class="btn-primary">
+                <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Get Started
+            </a>
+            <a href="#features" class="btn-secondary">Explore Features</a>
+        </div>
 
-    <article class="glass-card">
-        <div class="feature-icon" aria-hidden="true">🔐</div>
-        <h3>Private User History</h3>
-        <p>Every scan is stored in SQLite under your personal account with Werkzeug password hashing and CSRF-protected routes.</p>
-    </article>
-</section>
-
-<section class="models-section" id="models" aria-labelledby="landing-models-heading">
-    <div class="section-header">
-        <div>
-            <span class="section-eyebrow">Honest Architecture</span>
-            <h2 id="landing-models-heading">Detection Engines &amp; Transparency</h2>
+        <div class="hero-trust-row">
+            <span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+                Local Input Validation
+            </span>
+            <span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="3" y="11" width="18" height="11" rx="2" ry="2"/>
+                    <path d="M7 11V7a5 5 0 0 1 10 0v4"/>
+                </svg>
+                CSRF &amp; Salted Hashing
+            </span>
+            <span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <ellipse cx="12" cy="5" rx="9" ry="3"/>
+                    <path d="M21 12c0 1.66-4 3-9 3s-9-1.34-9-3"/>
+                    <path d="M3 5v14c0 1.66 4 3 9 3s9-1.34 9-3V5"/>
+                </svg>
+                Isolated User History
+            </span>
         </div>
     </div>
 
-    <div class="info-grid">
+    <!-- Floating Threat Detection Dashboard & Network Nodes -->
+    <div class="hero-visual">
+        <svg class="hero-network-svg" viewBox="0 0 460 440" fill="none" aria-hidden="true">
+            <line x1="36" y1="70" x2="170" y2="140" stroke="rgba(6,214,240,0.35)" stroke-width="1.4" class="network-line"/>
+            <line x1="420" y1="64" x2="290" y2="148" stroke="rgba(139,92,246,0.4)" stroke-width="1.4" class="network-line"/>
+            <line x1="46" y1="368" x2="185" y2="290" stroke="rgba(59,130,246,0.38)" stroke-width="1.4" class="network-line"/>
+            <line x1="418" y1="372" x2="295" y2="290" stroke="rgba(6,214,240,0.35)" stroke-width="1.4" class="network-line"/>
+            <circle cx="36" cy="70" r="5" fill="#06D6F0"/>
+            <circle cx="420" cy="64" r="5" fill="#8B5CF6"/>
+            <circle cx="46" cy="368" r="5" fill="#3B82F6"/>
+            <circle cx="418" cy="372" r="5" fill="#06D6F0"/>
+        </svg>
+
+        <div class="cyber-console-card">
+            <div class="console-scan-beam" aria-hidden="true"></div>
+
+            <div class="console-topbar">
+                <div class="console-dots" aria-hidden="true">
+                    <i></i><i></i><i></i>
+                </div>
+                <span class="radar-badge">
+                    <i class="pulse-ring" aria-hidden="true"></i>
+                    Threat Console · 3 Engines
+                </span>
+            </div>
+
+            <div class="shield-orb-stage" aria-hidden="true">
+                <div class="orbit-ring orbit-ring-outer">
+                    <span class="orbit-node"></span>
+                </div>
+                <div class="orbit-ring orbit-ring-inner"></div>
+                <div class="shield-core">
+                    <svg width="38" height="38" viewBox="0 0 24 24" fill="none" stroke="#06D6F0" stroke-width="2">
+                        <path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z" stroke-linecap="round" stroke-linejoin="round"/>
+                        <path d="M9 12l2 2 4-4" stroke="#F8FAFC" stroke-linecap="round" stroke-linejoin="round"/>
+                    </svg>
+                </div>
+            </div>
+
+            <div class="console-telemetry">
+                <div class="telemetry-row">
+                    <div>
+                        <strong>Text Detection Engine</strong>
+                        <small>Word &amp; Char TF-IDF + Naive Bayes</small>
+                    </div>
+                    <span class="scan-pill"><i></i>Ready</span>
+                </div>
+                <div class="telemetry-row">
+                    <div>
+                        <strong>Image Visual Heuristics</strong>
+                        <small>Contrast, edge density &amp; color signals</small>
+                    </div>
+                    <span class="scan-pill"><i></i>Active</span>
+                </div>
+                <div class="telemetry-row">
+                    <div>
+                        <strong>Multimodal AI Fusion</strong>
+                        <small>Combined Text + Image risk inspection</small>
+                    </div>
+                    <span class="scan-pill"><i></i>Armed</span>
+                </div>
+            </div>
+        </div>
+    </div>
+</section>
+
+<!-- Actual Database Platform Stats -->
+<section class="stats-strip reveal" aria-label="Live platform statistics from database">
+    <article class="stat-tile">
+        <span>Total Scans Logged</span>
+        <strong>{{ platform_stats.total_scans }}</strong>
+        <small>Actual database records</small>
+    </article>
+    <article class="stat-tile">
+        <span>Spam Flagged</span>
+        <strong>{{ platform_stats.spam_detections }}</strong>
+        <small>Threats caught</small>
+    </article>
+    <article class="stat-tile">
+        <span>Safe Verified</span>
+        <strong>{{ platform_stats.safe_detections }}</strong>
+        <small>Legitimate payloads</small>
+    </article>
+    <article class="stat-tile">
+        <span>Registered Accounts</span>
+        <strong>{{ platform_stats.total_users }}</strong>
+        <small>Isolated workspaces</small>
+    </article>
+</section>
+
+<!-- Core Detection Features -->
+<section class="section-block reveal" id="features" aria-labelledby="features-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Detection Capabilities</span>
+            <h2 id="features-heading">Three Specialized Security Engines</h2>
+        </div>
+        <a href="{{ url_for('scanner') }}" class="btn-secondary btn-sm">Launch Scanner</a>
+    </div>
+
+    <div class="grid-3">
+        <article class="glass-card feature-card card-hover-lift">
+            <div class="feature-icon-box" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <h3>Text Detection</h3>
+            <p>Analyzes SMS, emails, URLs, and chat messages with a trained word + character TF-IDF and Multinomial Naive Bayes classifier.</p>
+        </article>
+
+        <article class="glass-card feature-card card-hover-lift">
+            <div class="feature-icon-box feature-icon-purple" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
+            </div>
+            <h3>Image Detection</h3>
+            <p>Validates uploaded PNG, JPG, WEBP, GIF, and BMP images up to 5 MB and evaluates high-contrast QR patterns, edges, and urgency hues.</p>
+        </article>
+
+        <article class="glass-card feature-card card-hover-lift">
+            <div class="feature-icon-box" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
+            </div>
+            <h3>Multimodal AI Detection</h3>
+            <p>Combine message text and promotional graphics in one scan to receive an overall verdict, risk score, and per-channel detection reasons.</p>
+        </article>
+    </div>
+</section>
+
+<!-- How It Works -->
+<section class="section-block reveal" aria-labelledby="workflow-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Pipeline Flow</span>
+            <h2 id="workflow-heading">How ShieldAI Works</h2>
+        </div>
+    </div>
+
+    <div class="grid-4">
+        <article class="glass-card feature-card">
+            <span class="step-badge">01</span>
+            <h3>Submit Content</h3>
+            <p>Pick Text Only, Image Only, or Multimodal mode and provide message text or drop an image.</p>
+        </article>
+
+        <article class="glass-card feature-card">
+            <span class="step-badge">02</span>
+            <h3>Validate Securely</h3>
+            <p>Server-side MIME, extension, image header, and CSRF checks verify every payload cleanly.</p>
+        </article>
+
+        <article class="glass-card feature-card">
+            <span class="step-badge">03</span>
+            <h3>Inspect &amp; Score</h3>
+            <p>Run ML text probabilities and visual heuristics to output an honest verdict and risk level.</p>
+        </article>
+
+        <article class="glass-card feature-card">
+            <span class="step-badge">04</span>
+            <h3>Track History</h3>
+            <p>Every result is saved under your account so you can filter, inspect, and audit past scans.</p>
+        </article>
+    </div>
+</section>
+
+<!-- Technology Overview -->
+<section class="section-block reveal" id="models" aria-labelledby="models-heading">
+    <div class="section-header">
+        <div>
+            <span class="section-eyebrow">Technology Overview</span>
+            <h2 id="models-heading">Transparent Architecture &amp; Controls</h2>
+        </div>
+        <a href="{{ url_for('about') }}" class="btn-secondary btn-sm">Architecture Details</a>
+    </div>
+
+    <div class="grid-3">
         <article class="info-card">
-            <div class="info-tag tag-ml">Trained Starter ML</div>
+            <span class="info-tag tag-ml">Text Pipeline</span>
             <h3>{{ text_model_info.name }}</h3>
             <p>{{ text_model_info.note }}</p>
         </article>
 
         <article class="info-card">
-            <div class="info-tag tag-heuristic">Visual Heuristics</div>
+            <span class="info-tag tag-heuristic">Image Pipeline</span>
             <h3>{{ image_model_info.name }}</h3>
             <p>{{ image_model_info.note }}</p>
         </article>
+
+        <article class="info-card">
+            <span class="info-tag tag-privacy">Platform Security</span>
+            <h3>Flask · SQLite / PostgreSQL</h3>
+            <p>Salted Werkzeug password hashing, HttpOnly SameSite cookies, parameterized SQL queries, and strict per-user record isolation.</p>
+        </article>
+    </div>
+</section>
+
+<!-- Final Call To Action -->
+<section class="cta-banner reveal" aria-label="Start using ShieldAI">
+    <div>
+        <h2>Ready to inspect your messages and images?</h2>
+        <p>Launch the scanner workspace or create your account to store private scan analytics.</p>
+    </div>
+    <div class="nav-actions">
+        {% if current_user %}
+            <a href="{{ url_for('scanner') }}" class="btn-primary">Open Spam Scanner</a>
+            <a href="{{ url_for('dashboard') }}" class="btn-secondary">Open Dashboard</a>
+        {% else %}
+            <a href="{{ url_for('register') }}" class="btn-primary">Get Started Free</a>
+            <a href="{{ url_for('login') }}" class="btn-secondary">Sign In</a>
+        {% endif %}
     </div>
 </section>
 {% endblock %}

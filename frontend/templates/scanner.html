@@ -5,11 +5,14 @@
 {% block content %}
 <section class="page-header">
     <div>
-        <span class="section-eyebrow">Multimodal Threat Engine</span>
-        <h1>Spam &amp; Phishing Scanner</h1>
-        <p class="hero-subtitle">Choose a detection mode below. Every completed scan is saved to your private history.</p>
+        <span class="section-eyebrow">Multimodal Threat Workspace</span>
+        <h1>AI <span class="gradient-text">Spam &amp; Phishing Scanner</span></h1>
+        <p class="hero-subtitle">Inspect message text, images, or both together. Completed scans are logged privately to your history.</p>
     </div>
-    <a href="{{ url_for('history') }}" class="btn-secondary">View Scan History</a>
+    <div class="nav-actions">
+        <a href="{{ url_for('dashboard') }}" class="btn-secondary btn-sm">Dashboard</a>
+        <a href="{{ url_for('history') }}" class="btn-secondary btn-sm">Scan History</a>
+    </div>
 </section>
 
 {% if error %}
@@ -30,7 +33,9 @@
                 aria-selected="false"
                 aria-controls="text-panel"
             >
-                <span aria-hidden="true">💬</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
                 Text Only
             </button>
             <button
@@ -42,7 +47,11 @@
                 aria-selected="false"
                 aria-controls="image-panel"
             >
-                <span aria-hidden="true">🖼️</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <rect x="3" y="3" width="18" height="18" rx="2" ry="2"/>
+                    <circle cx="8.5" cy="8.5" r="1.5"/>
+                    <polyline points="21 15 16 10 5 21"/>
+                </svg>
                 Image Only
             </button>
             <button
@@ -54,7 +63,9 @@
                 aria-selected="true"
                 aria-controls="text-panel image-panel"
             >
-                <span aria-hidden="true">⚡</span>
+                <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                    <polygon points="13 2 3 14 12 14 11 22 21 10 12 10 13 2" stroke-linecap="round" stroke-linejoin="round"/>
+                </svg>
                 Multimodal (Text + Image)
             </button>
         </div>
@@ -119,7 +130,7 @@
                         aria-label="Upload an image file by clicking or dragging and dropping"
                     >
                         <div class="upload-ring" aria-hidden="true">
-                            <svg viewBox="0 0 24 24" width="28" height="28" fill="none" stroke="currentColor" stroke-width="2">
+                            <svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2">
                                 <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" stroke-linecap="round" stroke-linejoin="round"/>
                                 <polyline points="17 8 12 3 7 8" stroke-linecap="round" stroke-linejoin="round"/>
                                 <line x1="12" y1="3" x2="12" y2="15" stroke-linecap="round" stroke-linejoin="round"/>
@@ -156,15 +167,16 @@
 
     <div id="scan-loader" class="scan-loader hidden" role="status" aria-live="polite">
         <div class="cyber-spinner" aria-hidden="true"></div>
-        <p><strong>Analyzing Submission...</strong></p>
+        <p><strong>Scanning Submission...</strong></p>
         <small>Running ShieldAI classifiers and saving result to your history</small>
+        <div class="scan-loader-sweep" aria-hidden="true"></div>
     </div>
 </section>
 
 <!-- Live AJAX Result Display -->
 <section id="live-result-section" class="live-result-section hidden" aria-live="polite" aria-label="Latest scan result"></section>
 
-<section class="models-section" aria-labelledby="scanner-models-heading">
+<section class="section-block" aria-labelledby="scanner-models-heading">
     <div class="section-header">
         <div>
             <span class="section-eyebrow">Model Transparency</span>
@@ -172,15 +184,15 @@
         </div>
     </div>
 
-    <div class="info-grid">
+    <div class="grid-2">
         <article class="info-card">
-            <div class="info-tag tag-ml">Trained Starter ML</div>
+            <span class="info-tag tag-ml">Trained Starter ML</span>
             <h3>{{ text_model_info.name }}</h3>
             <p>{{ text_model_info.note }}</p>
         </article>
 
         <article class="info-card">
-            <div class="info-tag tag-heuristic">Visual Heuristics</div>
+            <span class="info-tag tag-heuristic">Visual Heuristics</span>
             <h3>{{ image_model_info.name }}</h3>
             <p>{{ image_model_info.note }}</p>
         </article>

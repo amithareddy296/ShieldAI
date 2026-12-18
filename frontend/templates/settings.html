@@ -7,7 +7,7 @@
     <div>
         <span class="section-eyebrow">Security &amp; Preferences</span>
         <h1>Account Settings</h1>
-        <p class="hero-subtitle">Update your password and manage your stored SQLite scan data.</p>
+        <p class="hero-subtitle">Update your password and manage your saved ShieldAI scan history.</p>
     </div>
     <a href="{{ url_for('profile') }}" class="btn-secondary">Back to Profile</a>
 </section>
@@ -54,9 +54,9 @@
         <article class="glass-card">
             <h3>Active Security Controls</h3>
             <ul class="security-list">
-                <li><strong>Password Storage:</strong> Hashed with Werkzeug (salted PBKDF2/scrypt)</li>
-                <li><strong>CSRF Protection:</strong> Active on all forms &amp; API POST endpoints</li>
-                <li><strong>Session Cookies:</strong> HttpOnly &amp; SameSite=Lax enabled</li>
+                <li><strong>Password Storage:</strong> Salted Werkzeug password hashing</li>
+                <li><strong>CSRF Protection:</strong> Enforced on all forms &amp; API POST endpoints</li>
+                <li><strong>Session Cookies:</strong> HttpOnly &amp; SameSite=Lax configured</li>
                 <li><strong>Data Isolation:</strong> Queries filtered strictly by authenticated user ID</li>
             </ul>
         </article>

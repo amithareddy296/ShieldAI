@@ -48,7 +48,7 @@ def get_connection(db_path: str | None = None) -> Iterator[tuple[Any, bool]]:
         import psycopg
         from psycopg.rows import dict_row
 
-        conn = psycopg.connect(target, row_factory=dict_row)
+        conn = psycopg.connect(target, row_factory=dict_row, connect_timeout=10)
         try:
             yield conn, True
         finally:
@@ -104,6 +104,19 @@ def init_db(db_path: str | None = None) -> None:
                 );
                 """
             )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS contact_messages (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
         else:
             conn.execute(
                 """
@@ -131,6 +144,20 @@ def init_db(db_path: str | None = None) -> None:
                     signals_json TEXT,
                     created_at TEXT NOT NULL,
                     FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE CASCADE
+                );
+                """
+            )
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS contact_messages (
+                    id INTEGER PRIMARY KEY AUTOINCREMENT,
+                    user_id INTEGER,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at TEXT NOT NULL,
+                    FOREIGN KEY (user_id) REFERENCES users (id) ON DELETE SET NULL
                 );
                 """
             )
@@ -172,6 +199,19 @@ def create_user(
             )
             created_row = cur.fetchone()
             user_id = created_row["id"] if created_row else None
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS contact_messages (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
         else:
             cur = _exec(
                 conn,
@@ -335,6 +375,19 @@ def insert_scan_history(
             )
             created_row = cur.fetchone()
             scan_id = created_row["id"] if created_row else None
+            conn.execute(
+                """
+                CREATE TABLE IF NOT EXISTS contact_messages (
+                    id SERIAL PRIMARY KEY,
+                    user_id INTEGER REFERENCES users (id) ON DELETE SET NULL,
+                    name TEXT NOT NULL,
+                    email TEXT NOT NULL,
+                    subject TEXT NOT NULL,
+                    message TEXT NOT NULL,
+                    created_at TEXT NOT NULL
+                );
+                """
+            )
         else:
             cur = _exec(
                 conn,
@@ -519,3 +572,92 @@ def get_user_dashboard_stats(user_id: int, db_path: str | None = None) -> dict[s
         "avg_score": round(float(agg["avg_score"]), 1) if total > 0 else 0.0,
         "recent_activity": [_serialize_scan_row(r) for r in recent_rows],
     }
+
+
+def insert_contact_message(
+    name: str,
+    email: str,
+    subject: str,
+    message: str,
+    user_id: int | None = None,
+    db_path: str | None = None,
+) -> dict[str, Any]:
+    """Persist a contact form submission into the database."""
+    created_at = _utc_timestamp()
+    cleaned_name = name.strip()
+    normalized_email = email.strip().lower()
+    cleaned_subject = subject.strip()
+    cleaned_message = message.strip()
+
+    with get_connection(db_path) as (conn, is_pg):
+        params = (user_id, cleaned_name, normalized_email, cleaned_subject, cleaned_message, created_at)
+        if is_pg:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO contact_messages (user_id, name, email, subject, message, created_at)
+                VALUES (?, ?, ?, ?, ?, ?)
+                RETURNING id;
+                """,
+                params,
+            )
+            row = cur.fetchone()
+            msg_id = row["id"] if row else None
+        else:
+            cur = _exec(
+                conn,
+                is_pg,
+                """
+                INSERT INTO contact_messages (user_id, name, email, subject, message, created_at)
+                VALUES (?, ?, ?, ?, ?, ?);
+                """,
+                params,
+            )
+            msg_id = cur.lastrowid
+        conn.commit()
+
+    return {
+        "id": msg_id,
+        "user_id": user_id,
+        "name": cleaned_name,
+        "email": normalized_email,
+        "subject": cleaned_subject,
+        "message": cleaned_message,
+        "created_at": created_at,
+    }
+
+
+def get_public_platform_stats(db_path: str | None = None) -> dict[str, Any]:
+    """Return real aggregate platform counts from the database without fabrication."""
+    try:
+        with get_connection(db_path) as (conn, is_pg):
+            scan_agg = _exec(
+                conn,
+                is_pg,
+                """
+                SELECT
+                    COUNT(*) AS total_scans,
+                    COALESCE(SUM(CASE WHEN prediction = 'Spam' THEN 1 ELSE 0 END), 0) AS spam_detections,
+                    COALESCE(SUM(CASE WHEN prediction = 'Not Spam' THEN 1 ELSE 0 END), 0) AS safe_detections
+                FROM scan_history;
+                """,
+            ).fetchone()
+            user_agg = _exec(
+                conn,
+                is_pg,
+                "SELECT COUNT(*) AS total_users FROM users;",
+            ).fetchone()
+        return {
+            "total_scans": int(scan_agg["total_scans"]) if scan_agg else 0,
+            "spam_detections": int(scan_agg["spam_detections"]) if scan_agg else 0,
+            "safe_detections": int(scan_agg["safe_detections"]) if scan_agg else 0,
+            "total_users": int(user_agg["total_users"]) if user_agg else 0,
+        }
+    except Exception:
+        return {
+            "total_scans": 0,
+            "spam_detections": 0,
+            "safe_detections": 0,
+            "total_users": 0,
+        }

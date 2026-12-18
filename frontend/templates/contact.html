@@ -1,0 +1,103 @@
+{% extends "base.html" %}
+
+{% block title %}Contact — ShieldAI{% endblock %}
+
+{% block content %}
+<section class="page-header">
+    <div>
+        <span class="section-eyebrow">Support &amp; Inquiries</span>
+        <h1>Contact <span class="gradient-text">ShieldAI</span></h1>
+        <p class="hero-subtitle">Send feedback, bug reports, or questions directly through our validated contact form.</p>
+    </div>
+    <a href="{{ url_for('about') }}" class="btn-secondary">About ShieldAI</a>
+</section>
+
+{% if error %}
+<div class="alert alert-error" role="alert">{{ error }}</div>
+{% endif %}
+
+<section class="analytics-panels" aria-label="Contact form and platform details">
+    <article class="glass-card">
+        <h2>Send a Message</h2>
+        <form action="{{ url_for('contact') }}" method="POST" class="auth-form" id="contact-form" novalidate>
+            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+
+            <div class="form-group">
+                <label for="contact_name">Your Name</label>
+                <input
+                    type="text"
+                    id="contact_name"
+                    name="name"
+                    value="{{ form_data.name or '' }}"
+                    minlength="2"
+                    maxlength="80"
+                    placeholder="Enter your name"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="contact_email">Email Address</label>
+                <input
+                    type="email"
+                    id="contact_email"
+                    name="email"
+                    value="{{ form_data.email or '' }}"
+                    placeholder="you@example.com"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="contact_subject">Subject</label>
+                <input
+                    type="text"
+                    id="contact_subject"
+                    name="subject"
+                    value="{{ form_data.subject or '' }}"
+                    minlength="3"
+                    maxlength="120"
+                    placeholder="e.g., Feature suggestion or detection question"
+                    required
+                >
+            </div>
+
+            <div class="form-group">
+                <label for="contact_message">Message</label>
+                <textarea
+                    id="contact_message"
+                    name="message"
+                    rows="5"
+                    minlength="10"
+                    maxlength="2000"
+                    placeholder="Write your message (10 to 2,000 characters)..."
+                    required
+                >{{ form_data.message or '' }}</textarea>
+            </div>
+
+            <button type="submit" class="btn-primary">Submit Inquiry</button>
+        </form>
+    </article>
+
+    <div class="contact-stack">
+        <article class="glass-card">
+            <span class="info-tag tag-ml">Security Notice</span>
+            <h3>Account &amp; Submission Privacy</h3>
+            <p class="hero-subtitle">
+                Contact submissions are validated on the server, protected against CSRF attacks, and
+                stored cleanly in the ShieldAI database.
+            </p>
+        </article>
+
+        <article class="glass-card">
+            <span class="info-tag tag-privacy">Quick Links</span>
+            <h3>Self-Service Workspace</h3>
+            <ul class="security-list">
+                <li><strong>Run a Scan:</strong> Open the <a href="{{ url_for('scanner') }}">Spam Detection workspace</a></li>
+                <li><strong>Review Logs:</strong> Filter past verdicts in <a href="{{ url_for('history') }}">Scan History</a></li>
+                <li><strong>Manage Security:</strong> Update your password in <a href="{{ url_for('settings') }}">Account Settings</a></li>
+            </ul>
+        </article>
+    </div>
+</section>
+{% endblock %}

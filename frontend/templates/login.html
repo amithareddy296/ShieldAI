@@ -4,57 +4,97 @@
 
 {% block content %}
 <section class="auth-wrap">
-    <div class="auth-card glass-card">
-        <div class="auth-header">
-            <span class="section-eyebrow">Secure Access</span>
-            <h1>Sign In to ShieldAI</h1>
-            <p>Access your personal cybersecurity dashboard, multimodal scanner, and scan history.</p>
-        </div>
+    <div class="auth-split">
+        <aside class="glass-card auth-showcase">
+            <div>
+                <span class="section-eyebrow">Secure Workspace Access</span>
+                <h2>Defend Every Channel in One Workspace</h2>
+                <p class="hero-subtitle">
+                    Sign in to access your real-time analytics dashboard, run text/image/multimodal
+                    spam scans, and review your private threat log.
+                </p>
 
-        {% if error %}
-        <div class="alert alert-error" role="alert">{{ error }}</div>
-        {% endif %}
-
-        <form action="{{ url_for('login') }}" method="POST" class="auth-form" novalidate>
-            <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
-            <input type="hidden" name="next" value="{{ next_url or '' }}">
-
-            <div class="form-group">
-                <label for="email">Email Address or Username</label>
-                <input
-                    type="text"
-                    id="email"
-                    name="email"
-                    value="{{ email or '' }}"
-                    autocomplete="username"
-                    placeholder="you@example.com or username"
-                    required
-                >
+                <ul class="auth-benefit-list">
+                    <li>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span>Sign in quickly using either your Email Address or Username</span>
+                    </li>
+                    <li>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span>CSRF-protected login &amp; HttpOnly session cookies</span>
+                    </li>
+                    <li>
+                        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
+                            <polyline points="20 6 9 17 4 12" stroke-linecap="round" stroke-linejoin="round"/>
+                        </svg>
+                        <span>Isolated per-user history &amp; analytics</span>
+                    </li>
+                </ul>
             </div>
 
-            <div class="form-group">
-                <label for="password">Password</label>
-                <div class="password-wrap">
+            <div class="model-disclaimer">
+                <strong>New to ShieldAI?</strong> Create a free account in seconds with email validation and salted password hashing.
+            </div>
+        </aside>
+
+        <div class="auth-card glass-card">
+            <div class="auth-header">
+                <span class="section-eyebrow">Authentication</span>
+                <h1>Sign In to ShieldAI</h1>
+                <p>Enter your credentials to open your security command center.</p>
+            </div>
+
+            {% if error %}
+            <div class="alert alert-error" role="alert">{{ error }}</div>
+            {% endif %}
+
+            <form action="{{ url_for('login') }}" method="POST" class="auth-form" id="login-form" novalidate>
+                <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+                {% if next_url %}
+                <input type="hidden" name="next" value="{{ next_url }}">
+                {% endif %}
+
+                <div class="form-group">
+                    <label for="email">Email Address or Username</label>
                     <input
-                        type="password"
-                        id="password"
-                        name="password"
-                        autocomplete="current-password"
-                        placeholder="Enter your password"
+                        type="text"
+                        id="email"
+                        name="email"
+                        value="{{ email or '' }}"
+                        autocomplete="username"
+                        placeholder="you@example.com or your username"
                         required
                     >
-                    <button type="button" class="toggle-password" data-target="password" aria-label="Show or hide password">
-                        Show
-                    </button>
                 </div>
-            </div>
 
-            <button type="submit" class="btn-primary btn-block">Sign In</button>
-        </form>
+                <div class="form-group">
+                    <label for="password">Password</label>
+                    <div class="password-wrap">
+                        <input
+                            type="password"
+                            id="password"
+                            name="password"
+                            autocomplete="current-password"
+                            placeholder="Enter your password"
+                            required
+                        >
+                        <button type="button" class="toggle-password" data-target="password" aria-label="Show or hide password">
+                            Show
+                        </button>
+                    </div>
+                </div>
 
-        <p class="auth-footer">
-            New to ShieldAI? <a href="{{ url_for('register') }}">Create an account</a>
-        </p>
+                <button type="submit" class="btn-primary btn-block">Sign In</button>
+            </form>
+
+            <p class="auth-footer">
+                New to ShieldAI? <a href="{{ url_for('register') }}">Create an account</a>
+            </p>
+        </div>
     </div>
 </section>
 {% endblock %}

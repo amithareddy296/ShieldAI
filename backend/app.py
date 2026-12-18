@@ -76,17 +76,33 @@ app.config.update(
     SESSION_COOKIE_SAMESITE="Lax",
     SESSION_COOKIE_SECURE=os.environ.get("SHIELDAI_COOKIE_SECURE", "0") == "1",
     PERMANENT_SESSION_LIFETIME=timedelta(hours=12),
+    TEMPLATES_AUTO_RELOAD=True,
     CSRF_ENABLED=True,
 )
 
 
 def _db_path() -> str:
-    """Return the active SQLite database path from app config."""
+    """Return the active database path or PostgreSQL URL from app config."""
     return str(app.config["DATABASE"])
 
 
-# Initialize SQLite tables on module startup
-db.init_db(_db_path())
+_initialized_db_targets: set[str] = set()
+
+
+def _ensure_db_initialized(db_path: str | None = None) -> None:
+    """Initialize database tables once per configured database target."""
+    target = db_path or _db_path()
+    if target in _initialized_db_targets:
+        return
+    db.init_db(target)
+    _initialized_db_targets.add(target)
+
+
+# Initialize database tables on module startup without crashing if DB is warming up
+try:
+    _ensure_db_initialized(_db_path())
+except Exception as exc:
+    app.logger.warning("Startup database initialization deferred: %s", exc)
 
 
 # ---------------------------------------------------------------------------
@@ -102,13 +118,24 @@ def generate_csrf_token() -> str:
     return token
 
 
+def _compute_asset_version() -> str:
+    """Compute a cache-busting query token from static CSS and JS file timestamps."""
+    mtimes: list[int] = []
+    for rel_path in ("css/style.css", "js/script.js"):
+        asset_path = os.path.join(FRONTEND_DIR, "static", rel_path)
+        if os.path.exists(asset_path):
+            mtimes.append(int(os.path.getmtime(asset_path)))
+    return str(max(mtimes)) if mtimes else "20261218"
+
+
 @app.context_processor
 def inject_globals() -> dict[str, Any]:
-    """Expose CSRF token, current user, and upload limits to all templates."""
+    """Expose CSRF token, current user, asset version, and upload limits to all templates."""
     return {
         "csrf_token": generate_csrf_token,
         "current_user": getattr(g, "user", None),
         "max_upload_mb": MAX_UPLOAD_MB,
+        "asset_version": _compute_asset_version(),
     }
 
 
@@ -116,6 +143,10 @@ def inject_globals() -> dict[str, Any]:
 def load_user_and_verify_csrf():
     """Load the logged-in user and verify CSRF tokens on state-changing requests."""
     g.user = None
+    if request.endpoint == "health":
+        return None
+
+    _ensure_db_initialized(_db_path())
     user_id = session.get("user_id")
     if user_id is not None:
         user = db.get_user_by_id(int(user_id), db_path=_db_path())
@@ -223,6 +254,24 @@ def _build_image_preview(image_bytes: bytes) -> str | None:
         return None
 
 
+def _derive_risk_meta(
+    is_spam: bool,
+    score_value: float | None,
+    is_heuristic: bool = False,
+) -> tuple[str, str]:
+    """Map honest model/heuristic scores to a clear risk level and visual tone."""
+    score = float(score_value) if score_value is not None else 0.0
+    if is_spam:
+        if score >= 75.0:
+            return "High Risk", "danger"
+        return "Elevated Risk", "warning"
+    if is_heuristic and score >= 40.0:
+        return "Caution Advised", "warning"
+    if not is_heuristic and 0.0 < score < 65.0:
+        return "Moderate Confidence", "warning"
+    return "Low Risk", "safe"
+
+
 def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]:
     """Summarize one or more modality results into a single overall ShieldAI verdict."""
     any_spam = any(item["is_spam"] for item in results)
@@ -235,12 +284,19 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
             if single["confidence"] is not None
             else single["heuristic_score"]
         )
+        risk_level, risk_tone = _derive_risk_meta(
+            single["is_spam"],
+            score_value,
+            is_heuristic=single["modality"] == "Image",
+        )
         return {
             "label": single["label"],
             "is_spam": single["is_spam"],
             "mode_label": f"{single['modality']} Only",
             "primary_score": score_value,
             "primary_score_label": single["confidence_label"],
+            "risk_level": risk_level,
+            "risk_tone": risk_tone,
             "summary": (
                 "Flagged as potential spam based on the submitted content."
                 if single["is_spam"]
@@ -254,6 +310,12 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
         for item in results
     ]
     highest_score = max(scores) if scores else None
+    risk_scores = [
+        item["spam_probability"] if item["modality"] == "Text" else item["heuristic_score"]
+        for item in results
+    ]
+    peak_risk = max(risk_scores) if risk_scores else highest_score
+    risk_level, risk_tone = _derive_risk_meta(any_spam, peak_risk, is_heuristic=True)
     summary = (
         f"Spam indicators detected in: {', '.join(flagged)}."
         if any_spam
@@ -265,6 +327,8 @@ def _combine_multimodal_verdict(results: list[dict[str, Any]]) -> dict[str, Any]
         "mode_label": f"Multimodal ({' + '.join(modalities)})",
         "primary_score": highest_score,
         "primary_score_label": "Peak Modality Risk / Confidence",
+        "risk_level": risk_level,
+        "risk_tone": risk_tone,
         "summary": summary,
     }
 
@@ -349,7 +413,7 @@ def _execute_and_save_scan(
 @app.route("/health", methods=["GET"])
 def health():
     """Lightweight health-check endpoint for Render and keep-awake monitors."""
-    return jsonify({"status": "ok", "service": "ShieldAI"}), 200
+    return jsonify({"status": "ok"}), 200
 
 
 @app.route("/", methods=["GET"])
@@ -359,7 +423,94 @@ def landing():
         "landing.html",
         text_model_info=get_text_model_info(),
         image_model_info=get_image_model_info(),
+        platform_stats=db.get_public_platform_stats(_db_path()),
     )
+
+
+@app.route("/about", methods=["GET"])
+def about():
+    """Render the ShieldAI About page explaining architecture and capabilities."""
+    return render_template(
+        "about.html",
+        text_model_info=get_text_model_info(),
+        image_model_info=get_image_model_info(),
+        platform_stats=db.get_public_platform_stats(_db_path()),
+    )
+
+
+@app.route("/contact", methods=["GET", "POST"])
+def contact():
+    """Render and process the ShieldAI Contact inquiry form."""
+    default_name = g.user["username"] if g.user else ""
+    default_email = g.user["email"] if g.user else ""
+    form_data = {
+        "name": default_name,
+        "email": default_email,
+        "subject": "",
+        "message": "",
+    }
+
+    if request.method == "POST":
+        name = (request.form.get("name") or "").strip()
+        email = (request.form.get("email") or "").strip().lower()
+        subject = (request.form.get("subject") or "").strip()
+        message = (request.form.get("message") or "").strip()
+        form_data = {
+            "name": name,
+            "email": email,
+            "subject": subject,
+            "message": message,
+        }
+
+        if len(name) < 2 or len(name) > 80:
+            return (
+                render_template(
+                    "contact.html",
+                    error="Please enter your name (2 to 80 characters).",
+                    form_data=form_data,
+                ),
+                400,
+            )
+        if not _validate_email(email):
+            return (
+                render_template(
+                    "contact.html",
+                    error="Please enter a valid email address.",
+                    form_data=form_data,
+                ),
+                400,
+            )
+        if len(subject) < 3 or len(subject) > 120:
+            return (
+                render_template(
+                    "contact.html",
+                    error="Please provide a subject (3 to 120 characters).",
+                    form_data=form_data,
+                ),
+                400,
+            )
+        if len(message) < 10 or len(message) > 2000:
+            return (
+                render_template(
+                    "contact.html",
+                    error="Please enter a message between 10 and 2,000 characters.",
+                    form_data=form_data,
+                ),
+                400,
+            )
+
+        db.insert_contact_message(
+            name=name,
+            email=email,
+            subject=subject,
+            message=message,
+            user_id=g.user["id"] if g.user else None,
+            db_path=_db_path(),
+        )
+        flash("Thank you! Your message has been received and saved.", "success")
+        return redirect(url_for("contact"))
+
+    return render_template("contact.html", form_data=form_data)
 
 
 @app.route("/register", methods=["GET", "POST"])
@@ -640,6 +791,11 @@ def history_detail(scan_id: int):
         abort(404)
 
     is_spam = record["prediction"] == "Spam"
+    risk_level, risk_tone = _derive_risk_meta(
+        is_spam,
+        record["confidence_score"],
+        is_heuristic=record["modality"] == "Image Only",
+    )
     overall = {
         "label": record["prediction"],
         "is_spam": is_spam,
@@ -648,6 +804,8 @@ def history_detail(scan_id: int):
         "primary_score_label": (
             "Heuristic Risk Score" if record["modality"] == "Image Only" else "ML Confidence / Risk"
         ),
+        "risk_level": risk_level,
+        "risk_tone": risk_tone,
         "summary": (
             "Stored scan result flagged as Spam."
             if is_spam

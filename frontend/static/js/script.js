@@ -1,10 +1,10 @@
 /**
  * ShieldAI Full-Stack Frontend Interactivity
- * - Responsive sidebar & public navbar toggles
- * - Password visibility toggles & register password match hint
+ * - Sticky navbar scroll state, accessible dropdown menus, and mobile drawer
+ * - Password visibility toggles & confirmation dialogs
  * - Interactive Dashboard Canvas Charts (Verdict Donut & Modality Bar)
  * - 3-Mode Scanner (Text Only, Image Only, Multimodal) with drag-and-drop,
- *   file validation, CSRF-protected AJAX submission, and live probability bars
+ *   file validation, CSRF-protected AJAX submission, and live risk breakdown
  */
 
 document.addEventListener("DOMContentLoaded", () => {
@@ -37,38 +37,144 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     // ------------------------------------------------------------------
-    // Sidebar & Public Mobile Navigation
+    // Sticky Navbar Scroll State, Dropdowns & Mobile Drawer
     // ------------------------------------------------------------------
+    const topNavbar = document.getElementById("top-navbar");
+    if (topNavbar) {
+        const updateNavbarScroll = () => {
+            topNavbar.classList.toggle("scrolled", window.scrollY > 10);
+        };
+        updateNavbarScroll();
+        window.addEventListener("scroll", updateNavbarScroll, { passive: true });
+    }
+
+    const dropdowns = Array.from(document.querySelectorAll("[data-dropdown]"));
+    function closeAllDropdowns(except = null) {
+        dropdowns.forEach((drop) => {
+            if (drop === except) return;
+            drop.classList.remove("open");
+            const trigger = drop.querySelector("[data-dropdown-toggle]");
+            if (trigger) trigger.setAttribute("aria-expanded", "false");
+        });
+    }
+
+    dropdowns.forEach((drop) => {
+        const trigger = drop.querySelector("[data-dropdown-toggle]");
+        if (!trigger) return;
+        trigger.addEventListener("click", (event) => {
+            event.stopPropagation();
+            const willOpen = !drop.classList.contains("open");
+            closeAllDropdowns(willOpen ? drop : null);
+            drop.classList.toggle("open", willOpen);
+            trigger.setAttribute("aria-expanded", String(willOpen));
+        });
+    });
+
     const sidebarToggle = document.getElementById("sidebar-toggle");
-    const sidebar = document.getElementById("app-sidebar");
-    const backdrop = document.getElementById("sidebar-backdrop");
+    const appSidebar = document.getElementById("app-sidebar");
+    const sidebarBackdrop = document.getElementById("sidebar-backdrop");
 
     function closeSidebar() {
-        if (!sidebar) return;
-        sidebar.classList.remove("open");
-        if (backdrop) backdrop.classList.add("hidden");
+        if (!appSidebar) return;
+        appSidebar.classList.remove("open");
+        if (sidebarBackdrop) sidebarBackdrop.classList.add("hidden");
         if (sidebarToggle) sidebarToggle.setAttribute("aria-expanded", "false");
     }
 
-    if (sidebarToggle && sidebar) {
+    if (sidebarToggle && appSidebar) {
         sidebarToggle.addEventListener("click", () => {
-            const isOpen = sidebar.classList.toggle("open");
-            if (backdrop) backdrop.classList.toggle("hidden", !isOpen);
+            const isOpen = appSidebar.classList.toggle("open");
+            if (sidebarBackdrop) sidebarBackdrop.classList.toggle("hidden", !isOpen);
             sidebarToggle.setAttribute("aria-expanded", String(isOpen));
         });
-        if (backdrop) backdrop.addEventListener("click", closeSidebar);
-        document.addEventListener("keydown", (event) => {
-            if (event.key === "Escape") closeSidebar();
+        if (sidebarBackdrop) sidebarBackdrop.addEventListener("click", closeSidebar);
+    }
+
+    const mobileToggle = document.getElementById("mobile-nav-toggle");
+    const mobileDrawer = document.getElementById("mobile-drawer");
+
+    function closeMobileDrawer() {
+        if (!mobileDrawer || !mobileToggle) return;
+        mobileDrawer.classList.remove("open");
+        mobileToggle.setAttribute("aria-expanded", "false");
+    }
+
+    if (mobileToggle && mobileDrawer) {
+        mobileToggle.addEventListener("click", () => {
+            const isOpen = mobileDrawer.classList.toggle("open");
+            mobileToggle.setAttribute("aria-expanded", String(isOpen));
+        });
+
+        mobileDrawer.querySelectorAll("a").forEach((link) => {
+            link.addEventListener("click", closeMobileDrawer);
         });
     }
 
-    const publicToggle = document.getElementById("public-nav-toggle");
-    const publicNav = document.getElementById("public-nav");
-    if (publicToggle && publicNav) {
-        publicToggle.addEventListener("click", () => {
-            const isOpen = publicNav.classList.toggle("open");
-            publicToggle.setAttribute("aria-expanded", String(isOpen));
+    document.addEventListener("click", (event) => {
+        const target = event.target;
+        if (target instanceof Node && !dropdowns.some((d) => d.contains(target))) {
+            closeAllDropdowns();
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // Custom Confirmation Modal (Replaces Native window.confirm)
+    // ------------------------------------------------------------------
+    const shieldModal = document.getElementById("shield-modal");
+    const modalMessageEl = document.getElementById("shield-modal-message");
+    const modalCancelBtn = document.getElementById("shield-modal-cancel");
+    const modalConfirmBtn = document.getElementById("shield-modal-confirm");
+    let pendingConfirmForm = null;
+
+    function closeConfirmModal() {
+        if (!shieldModal) return;
+        shieldModal.classList.add("hidden");
+        pendingConfirmForm = null;
+    }
+
+    if (shieldModal && modalCancelBtn && modalConfirmBtn && modalMessageEl) {
+        modalCancelBtn.addEventListener("click", closeConfirmModal);
+        shieldModal.addEventListener("click", (event) => {
+            if (event.target === shieldModal) closeConfirmModal();
         });
+        modalConfirmBtn.addEventListener("click", () => {
+            const formToSubmit = pendingConfirmForm;
+            closeConfirmModal();
+            if (formToSubmit) formToSubmit.submit();
+        });
+    }
+
+    document.addEventListener("keydown", (event) => {
+        if (event.key === "Escape") {
+            closeAllDropdowns();
+            closeMobileDrawer();
+            closeSidebar();
+            closeConfirmModal();
+        }
+    });
+
+    // ------------------------------------------------------------------
+    // Scroll Reveal Animations (Respects prefers-reduced-motion)
+    // ------------------------------------------------------------------
+    const revealEls = Array.from(document.querySelectorAll(".reveal"));
+    const prefersReducedMotion = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    if (revealEls.length > 0) {
+        if (prefersReducedMotion || !("IntersectionObserver" in window)) {
+            revealEls.forEach((el) => el.classList.add("is-visible"));
+        } else {
+            const observer = new IntersectionObserver(
+                (entries) => {
+                    entries.forEach((entry) => {
+                        if (entry.isIntersecting) {
+                            entry.target.classList.add("is-visible");
+                            observer.unobserve(entry.target);
+                        }
+                    });
+                },
+                { threshold: 0.12, rootMargin: "0px 0px -30px 0px" }
+            );
+            revealEls.forEach((el) => observer.observe(el));
+        }
     }
 
     // ------------------------------------------------------------------
@@ -87,7 +193,7 @@ document.addEventListener("DOMContentLoaded", () => {
     });
 
     // ------------------------------------------------------------------
-    // Hydrate Progress Bars & Filter Selects (Clean HTML without inline CSS Jinja)
+    // Hydrate Progress Bars, Filter Selects & Confirm Dialogs
     // ------------------------------------------------------------------
     document.querySelectorAll(".progress-fill[data-width]").forEach((bar) => {
         if (!(bar instanceof HTMLElement)) return;
@@ -105,15 +211,22 @@ document.addEventListener("DOMContentLoaded", () => {
 
     document.querySelectorAll("form.js-confirm-form").forEach((confirmForm) => {
         confirmForm.addEventListener("submit", (event) => {
-            const msg = confirmForm.getAttribute("data-confirm") || "Are you sure?";
-            if (!window.confirm(msg)) {
+            if (!(confirmForm instanceof HTMLFormElement)) return;
+            const msg = confirmForm.getAttribute("data-confirm") || "Are you sure you want to continue?";
+            if (shieldModal && modalMessageEl && modalConfirmBtn) {
+                event.preventDefault();
+                pendingConfirmForm = confirmForm;
+                modalMessageEl.textContent = msg;
+                shieldModal.classList.remove("hidden");
+                modalConfirmBtn.focus();
+            } else if (!window.confirm(msg)) {
                 event.preventDefault();
             }
         });
     });
 
     // ------------------------------------------------------------------
-    // Interactive Dashboard Charts (Real SQLite Data)
+    // Interactive Dashboard Charts (Real Database Data)
     // ------------------------------------------------------------------
     const chartSection = document.getElementById("dashboard-charts");
     if (chartSection) {
@@ -140,15 +253,15 @@ document.addEventListener("DOMContentLoaded", () => {
         const cx = w / 2;
         const cy = h / 2;
         const outerR = 82;
-        const innerR = 52;
+        const innerR = 54;
 
         const total = stats.total_scans || 0;
         const segments = total > 0
             ? [
-                { label: "Spam", value: stats.spam_detections, color: "#ef4444" },
-                { label: "Not Spam", value: stats.safe_detections, color: "#10b981" },
+                { label: "Spam", value: stats.spam_detections, color: "#EF4444" },
+                { label: "Not Spam", value: stats.safe_detections, color: "#22C55E" },
             ]
-            : [{ label: "No Scans Yet", value: 1, color: "#1b3164" }];
+            : [{ label: "No Scans Yet", value: 1, color: "#1E2D4A" }];
 
         const sum = segments.reduce((acc, s) => acc + s.value, 0);
         let start = -Math.PI / 2;
@@ -168,12 +281,12 @@ document.addEventListener("DOMContentLoaded", () => {
             start = end;
         });
 
-        ctx.fillStyle = "#f1f5f9";
+        ctx.fillStyle = "#F8FAFC";
         ctx.textAlign = "center";
-        ctx.font = "bold 24px Segoe UI, sans-serif";
+        ctx.font = "bold 24px Inter, Segoe UI, sans-serif";
         ctx.fillText(String(total), cx, cy + 4);
-        ctx.fillStyle = "#94a3b8";
-        ctx.font = "12px Segoe UI, sans-serif";
+        ctx.fillStyle = "#94A3B8";
+        ctx.font = "12px Inter, Segoe UI, sans-serif";
         ctx.fillText("Total Scans", cx, cy + 22);
 
         if (tooltip && total > 0) {
@@ -214,9 +327,9 @@ document.addEventListener("DOMContentLoaded", () => {
         const h = canvas.height;
 
         const bars = [
-            { label: "Text Only", value: stats.text_scans || 0, color: "#3b82f6" },
-            { label: "Image Only", value: stats.image_scans || 0, color: "#22d3ee" },
-            { label: "Multimodal", value: stats.multimodal_scans || 0, color: "#6366f1" },
+            { label: "Text Only", value: stats.text_scans || 0, color: "#3B82F6" },
+            { label: "Image Only", value: stats.image_scans || 0, color: "#22D3EE" },
+            { label: "Multimodal", value: stats.multimodal_scans || 0, color: "#8B5CF6" },
         ];
         const maxVal = Math.max(...bars.map((b) => b.value), 1);
         const padLeft = 36;
@@ -229,8 +342,7 @@ document.addEventListener("DOMContentLoaded", () => {
 
         ctx.clearRect(0, 0, w, h);
 
-        // Baseline & subtle grid
-        ctx.strokeStyle = "rgba(56, 189, 248, 0.16)";
+        ctx.strokeStyle = "rgba(34, 211, 238, 0.14)";
         ctx.lineWidth = 1;
         for (let i = 0; i <= 4; i++) {
             const y = padTop + (chartH / 4) * i;
@@ -245,18 +357,18 @@ document.addEventListener("DOMContentLoaded", () => {
             const barH = bar.value > 0 ? Math.max((bar.value / maxVal) * chartH, 6) : 3;
             const y = padTop + chartH - barH;
 
-            ctx.fillStyle = bar.value > 0 ? bar.color : "#1b3164";
+            ctx.fillStyle = bar.value > 0 ? bar.color : "#1E2D4A";
             ctx.beginPath();
             ctx.roundRect(x, y, barWidth, barH, [6, 6, 0, 0]);
             ctx.fill();
 
-            ctx.fillStyle = "#f1f5f9";
-            ctx.font = "bold 12px Segoe UI, sans-serif";
+            ctx.fillStyle = "#F8FAFC";
+            ctx.font = "bold 12px Inter, Segoe UI, sans-serif";
             ctx.textAlign = "center";
             ctx.fillText(String(bar.value), x + barWidth / 2, y - 6);
 
-            ctx.fillStyle = "#94a3b8";
-            ctx.font = "12px Segoe UI, sans-serif";
+            ctx.fillStyle = "#94A3B8";
+            ctx.font = "12px Inter, Segoe UI, sans-serif";
             ctx.fillText(bar.label, x + barWidth / 2, h - 14);
 
             rects.push({ ...bar, x, y, w: barWidth, h: barH });
@@ -389,22 +501,23 @@ document.addEventListener("DOMContentLoaded", () => {
     }
 
     function setMode(mode) {
-        activeMode = mode;
-        scanModeInput.value = mode;
+        const normalized = ["text", "image", "both"].includes(mode) ? mode : "both";
+        activeMode = normalized;
+        scanModeInput.value = normalized;
         clearError();
 
         tabButtons.forEach((btn) => {
-            const isSelected = btn.dataset.mode === mode;
+            const isSelected = btn.dataset.mode === normalized;
             btn.classList.toggle("active", isSelected);
             btn.setAttribute("aria-selected", String(isSelected));
         });
 
-        if (mode === "text") {
+        if (normalized === "text") {
             textPanel.classList.remove("hidden");
             imagePanel.classList.add("hidden");
             inputGrid.classList.add("single-column");
             modeHint.textContent = "Text Only mode: analyzes message text";
-        } else if (mode === "image") {
+        } else if (normalized === "image") {
             textPanel.classList.add("hidden");
             imagePanel.classList.remove("hidden");
             inputGrid.classList.add("single-column");
@@ -466,7 +579,10 @@ document.addEventListener("DOMContentLoaded", () => {
 
     function renderLiveResults(payload) {
         const { overall, results, image_preview: imagePreview, scan_record: record } = payload;
-        const verdictClass = overall.is_spam ? "verdict-spam" : "verdict-safe";
+        const tone = overall.risk_tone || (overall.is_spam ? "danger" : "safe");
+        const verdictClass = tone === "danger" ? "verdict-spam" : (tone === "warning" ? "verdict-warning" : "verdict-safe");
+        const tonePillClass = tone === "danger" ? "tone-danger" : (tone === "warning" ? "tone-warning" : "tone-safe");
+        const riskLevelLabel = overall.risk_level || (overall.is_spam ? "High Risk" : "Low Risk");
 
         const cardsHtml = results
             .map((item) => {
@@ -541,7 +657,7 @@ document.addEventListener("DOMContentLoaded", () => {
                         </div>
                         ${extraHtml}
                         <div class="signals-box">
-                            <h4>Key Detection Signals</h4>
+                            <h4>Detection Reasons</h4>
                             <ul>${signalsHtml}</ul>
                         </div>
                         <div class="model-disclaimer">
@@ -564,19 +680,40 @@ document.addEventListener("DOMContentLoaded", () => {
         liveResultSection.innerHTML = `
             <div class="section-header">
                 <div>
-                    <span class="section-eyebrow">Saved to Your History (#${escapeHtml(record.id)})</span>
-                    <h2>Detection Result</h2>
+                    <span class="section-eyebrow">Saved to History (#${escapeHtml(record.id)})</span>
+                    <h2>AI Analysis Result</h2>
                 </div>
-                <a href="/history/${escapeHtml(record.id)}" class="btn-secondary btn-sm">Open Saved Report</a>
+                <a href="/history/${escapeHtml(record.id)}" class="btn-secondary btn-sm">Open Full Report</a>
             </div>
             <div class="verdict-banner ${verdictClass}">
                 <div class="verdict-top">
                     <div>
-                        <span class="mode-badge">${escapeHtml(overall.mode_label)}</span>
+                        <div class="verdict-badges">
+                            <span class="mode-badge">${escapeHtml(overall.mode_label)}</span>
+                            <span class="risk-pill ${tonePillClass}">${escapeHtml(riskLevelLabel)}</span>
+                        </div>
                         <h2>${escapeHtml(overall.label)}</h2>
                         <p class="verdict-summary">${escapeHtml(overall.summary)}</p>
                     </div>
                     ${scoreBoxHtml}
+                </div>
+            </div>
+            <div class="result-meta-strip">
+                <div class="result-meta-item">
+                    <span>Verdict</span>
+                    <strong>${escapeHtml(overall.label)}</strong>
+                </div>
+                <div class="result-meta-item">
+                    <span>Risk Level</span>
+                    <strong>${escapeHtml(riskLevelLabel)}</strong>
+                </div>
+                <div class="result-meta-item">
+                    <span>Input Type</span>
+                    <strong>${escapeHtml(record.modality)}</strong>
+                </div>
+                <div class="result-meta-item">
+                    <span>Scan Date &amp; Time</span>
+                    <strong>${escapeHtml(record.created_at)}</strong>
                 </div>
             </div>
             <div class="results-grid">${cardsHtml}</div>
@@ -734,6 +871,8 @@ document.addEventListener("DOMContentLoaded", () => {
         }
     });
 
+    const params = new URLSearchParams(window.location.search);
+    const requestedMode = params.get("mode") || "both";
     updateCharCount();
-    setMode("both");
+    setMode(requestedMode);
 });

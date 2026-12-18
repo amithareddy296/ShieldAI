@@ -5,10 +5,10 @@
 {% block content %}
 <section class="page-header">
     <div>
-        <span class="section-eyebrow">{{ 'Saved History Record' if from_history else 'Detection Report' }}</span>
+        <span class="section-eyebrow">{{ 'Saved History Report' if from_history else 'AI Analysis Report' }}</span>
         <h1>Scan Analysis Result</h1>
         {% if scan_record %}
-        <p class="hero-subtitle">Saved on {{ scan_record.created_at }} &middot; Mode: {{ scan_record.modality }}</p>
+        <p class="hero-subtitle">Recorded on {{ scan_record.created_at }} &middot; Input Type: {{ scan_record.modality }}</p>
         {% endif %}
     </div>
     <div class="nav-actions">
@@ -17,11 +17,17 @@
     </div>
 </section>
 
-<!-- Overall Result Banner -->
-<section class="verdict-banner {{ 'verdict-spam' if overall.is_spam else 'verdict-safe' }}" aria-label="Overall detection verdict">
+<!-- Overall Verdict Banner -->
+{% set banner_class = 'verdict-spam' if overall.risk_tone == 'danger' else ('verdict-warning' if overall.risk_tone == 'warning' else 'verdict-safe') %}
+{% set tone_class = 'tone-danger' if overall.risk_tone == 'danger' else ('tone-warning' if overall.risk_tone == 'warning' else 'tone-safe') %}
+
+<section class="verdict-banner {{ banner_class }}" aria-label="Overall detection verdict">
     <div class="verdict-top">
         <div>
-            <span class="mode-badge">{{ overall.mode_label }}</span>
+            <div class="verdict-badges">
+                <span class="mode-badge">{{ overall.mode_label }}</span>
+                <span class="risk-pill {{ tone_class }}">{{ overall.risk_level or ('High Risk' if overall.is_spam else 'Low Risk') }}</span>
+            </div>
             <h2>{{ overall.label }}</h2>
             <p class="verdict-summary">{{ overall.summary }}</p>
         </div>
@@ -32,6 +38,26 @@
             <strong class="score-value">{{ overall.primary_score }}%</strong>
         </div>
         {% endif %}
+    </div>
+</section>
+
+<!-- Key Scan Metadata Strip -->
+<section class="result-meta-strip" aria-label="Scan summary metadata">
+    <div class="result-meta-item">
+        <span>Verdict</span>
+        <strong>{{ overall.label }}</strong>
+    </div>
+    <div class="result-meta-item">
+        <span>Risk Level</span>
+        <strong>{{ overall.risk_level or ('High Risk' if overall.is_spam else 'Low Risk') }}</strong>
+    </div>
+    <div class="result-meta-item">
+        <span>Input Type</span>
+        <strong>{{ scan_record.modality if scan_record else overall.mode_label }}</strong>
+    </div>
+    <div class="result-meta-item">
+        <span>Scan Date &amp; Time</span>
+        <strong>{{ scan_record.created_at if scan_record else 'Just now' }}</strong>
     </div>
 </section>
 
@@ -108,12 +134,12 @@
         {% endif %}
 
         <div class="signals-box">
-            <h4>Key Detection Signals</h4>
-            <ul>
+            <h4>Detection Reasons</h4>
+            <div class="signals-list">
                 {% for signal in item.signals %}
-                <li>{{ signal }}</li>
+                <p class="signal-item">{{ signal }}</p>
                 {% endfor %}
-            </ul>
+            </div>
         </div>
 
         <div class="model-disclaimer">

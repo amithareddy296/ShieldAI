@@ -7,7 +7,7 @@
     <div>
         <span class="section-eyebrow">Account Identity</span>
         <h1>User Profile</h1>
-        <p class="hero-subtitle">Manage your ShieldAI account details and review your activity summary.</p>
+        <p class="hero-subtitle">Manage your ShieldAI identity details and view your recorded account activity.</p>
     </div>
     <a href="{{ url_for('settings') }}" class="btn-secondary">Security Settings</a>
 </section>
@@ -17,7 +17,7 @@
 {% endif %}
 
 <section class="analytics-panels">
-    <article class="glass-card profile-card">
+    <article class="glass-card">
         <div class="profile-head">
             <div class="profile-avatar" aria-hidden="true">{{ current_user.username[0] | upper }}</div>
             <div>

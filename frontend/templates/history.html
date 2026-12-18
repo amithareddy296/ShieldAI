@@ -5,9 +5,9 @@
 {% block content %}
 <section class="page-header">
     <div>
-        <span class="section-eyebrow">Private Audit Log</span>
-        <h1>Your Scan History</h1>
-        <p class="hero-subtitle">Showing only scans created under your account ({{ current_user.username }}).</p>
+        <span class="section-eyebrow">Private Threat Log</span>
+        <h1>Scan History</h1>
+        <p class="hero-subtitle">Showing isolated scan records belonging exclusively to {{ current_user.username }}.</p>
     </div>
     <div class="nav-actions">
         <a href="{{ url_for('scanner') }}" class="btn-primary">+ New Scan</a>
@@ -21,11 +21,11 @@
     </div>
 </section>
 
-<section class="glass-card filter-card" aria-label="Filter scan history">
+<section class="glass-card filter-card" aria-label="Search and filter scan history">
     <form action="{{ url_for('history') }}" method="GET" class="history-filter-form">
         <div class="form-group">
             <label for="q">Search text or filename</label>
-            <input type="text" id="q" name="q" value="{{ search_query }}" placeholder="Search message or image name...">
+            <input type="text" id="q" name="q" value="{{ search_query }}" placeholder="Search message content or image filename...">
         </div>
 
         <div class="form-group">
@@ -38,9 +38,9 @@
         </div>
 
         <div class="form-group">
-            <label for="modality">Modality</label>
+            <label for="modality">Scan Type</label>
             <select id="modality" name="modality" data-selected="{{ modality_filter }}">
-                <option value="all">All Modes</option>
+                <option value="all">All Types</option>
                 <option value="Text Only">Text Only</option>
                 <option value="Image Only">Image Only</option>
                 <option value="Multimodal">Multimodal</option>
@@ -48,23 +48,23 @@
         </div>
 
         <div class="filter-actions">
-            <button type="submit" class="btn-primary btn-sm">Apply Filters</button>
+            <button type="submit" class="btn-primary btn-sm">Apply</button>
             <a href="{{ url_for('history') }}" class="btn-secondary btn-sm">Reset</a>
         </div>
     </form>
 </section>
 
-<section class="history-card" aria-label="Scan history table">
+<section class="history-card" aria-label="Scan history records">
     <div class="table-wrap">
         <table class="history-table">
             <thead>
                 <tr>
                     <th scope="col">Date &amp; Time</th>
-                    <th scope="col">Mode</th>
+                    <th scope="col">Scan Type</th>
                     <th scope="col">Submitted Content</th>
                     <th scope="col">Verdict</th>
-                    <th scope="col">Spam / Safe Prob.</th>
-                    <th scope="col">Score</th>
+                    <th scope="col">Probabilities</th>
+                    <th scope="col">Risk / Score</th>
                     <th scope="col">Actions</th>
                 </tr>
             </thead>
@@ -72,8 +72,8 @@
                 {% if records %}
                     {% for row in records %}
                     <tr>
-                        <td data-label="Time">{{ row.created_at }}</td>
-                        <td data-label="Mode"><span class="mode-tag">{{ row.modality }}</span></td>
+                        <td data-label="Date & Time">{{ row.created_at }}</td>
+                        <td data-label="Scan Type"><span class="mode-tag">{{ row.modality }}</span></td>
                         <td data-label="Content" class="history-input">{{ row.input_summary }}</td>
                         <td data-label="Verdict">
                             <span class="status-pill {{ 'status-spam' if row.is_spam else 'status-safe' }}">{{ row.prediction }}</span>
@@ -82,10 +82,10 @@
                             {% if row.spam_probability is not none %}
                                 {{ row.spam_probability }}% / {{ row.ham_probability }}%
                             {% else %}
-                                Heuristic only
+                                Visual heuristic
                             {% endif %}
                         </td>
-                        <td data-label="Score">
+                        <td data-label="Risk / Score">
                             <strong>{{ row.confidence_score if row.confidence_score is not none else '—' }}{% if row.confidence_score is not none %}%{% endif %}</strong>
                         </td>
                         <td data-label="Actions" class="table-actions">
@@ -100,7 +100,11 @@
                 {% else %}
                     <tr>
                         <td colspan="7" class="history-empty">
-                            No scan records match your criteria. <a href="{{ url_for('scanner') }}">Run a new scan</a> to record results.
+                            <div class="empty-state-box">
+                                <strong>No scans match your filter</strong>
+                                <span>There are no saved scans matching this view yet.</span>
+                                <a href="{{ url_for('scanner') }}" class="btn-primary btn-sm">+ Run a New Scan</a>
+                            </div>
                         </td>
                     </tr>
                 {% endif %}
