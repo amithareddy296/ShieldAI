@@ -31,7 +31,7 @@
                 id="tab-text"
                 data-mode="text"
                 role="tab"
-                aria-selected="{{ 'true' if selected_mode == 'text' else 'false' }}"
+                aria-selected="false"
                 aria-controls="text-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -45,7 +45,7 @@
                 id="tab-image"
                 data-mode="image"
                 role="tab"
-                aria-selected="{{ 'true' if selected_mode == 'image' else 'false' }}"
+                aria-selected="false"
                 aria-controls="image-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
@@ -61,7 +61,7 @@
                 id="tab-both"
                 data-mode="both"
                 role="tab"
-                aria-selected="{{ 'true' if selected_mode == 'both' else 'false' }}"
+                aria-selected="true"
                 aria-controls="text-panel image-panel"
             >
                 <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" aria-hidden="true">
